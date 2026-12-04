@@ -1,0 +1,45 @@
+"""Application settings loaded from the environment / .env (pydantic-settings).
+
+Every value here has a matching line in .env.example.
+"""
+
+from functools import lru_cache
+
+from pydantic import SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    # LLM (FR4, FR5) - model name must be verified before the LLM session.
+    gemini_api_key: SecretStr = SecretStr("")
+    gemini_model: str = ""
+
+    # Databases. Readonly URL is for LLM-facing nodes (FR3); the write URL is
+    # only ever read inside the apply node (guardrail layer 1, FR12-FR14).
+    meta_database_url: SecretStr = SecretStr("")
+    prod_readonly_url: SecretStr = SecretStr("")
+    prod_write_url: SecretStr = SecretStr("")
+
+    # Budgets and rate limits (guardrail layer 6, FR1, FR8).
+    max_retries: int = 3
+    max_runs_per_hour: int = 10
+    max_tokens_per_run: int = 200_000
+    max_request_chars: int = 2_000
+
+    # Sandbox (guardrail layer 3, FR7).
+    sandbox_image: str = "postgres:16"
+    sandbox_mem_limit: str = "512m"
+    sandbox_cpus: float = 1.0
+    sandbox_statement_timeout_ms: int = 30_000
+    sandbox_ready_timeout_s: int = 60
+
+    # Apply (FR14).
+    apply_lock_timeout_ms: int = 5_000
+    apply_statement_timeout_ms: int = 60_000
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

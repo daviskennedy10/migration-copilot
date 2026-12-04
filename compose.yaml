@@ -1,0 +1,57 @@
+services:
+  app:
+    build: .
+    env_file: .env
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      # Lets the app start disposable sandbox containers (FR7). Sandboxes run
+      # with network_mode "none", so they never join this Compose network.
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      copilot_meta:
+        condition: service_healthy
+      prod_local:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Metadata store: checkpoints (FR9), ledger/lessons/conventions (FR15).
+  copilot_meta:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: copilot
+      POSTGRES_DB: copilot_meta
+      POSTGRES_PASSWORD: ${META_POSTGRES_PASSWORD:?set META_POSTGRES_PASSWORD in .env}
+    volumes:
+      - copilot_meta_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U copilot -d copilot_meta"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  # Stand-in production target with copilot_readonly / copilot_writer roles.
+  prod_local:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: shop
+      POSTGRES_PASSWORD: ${PROD_POSTGRES_PASSWORD:?set PROD_POSTGRES_PASSWORD in .env}
+      COPILOT_READONLY_PASSWORD: ${COPILOT_READONLY_PASSWORD:?set COPILOT_READONLY_PASSWORD in .env}
+      COPILOT_WRITER_PASSWORD: ${COPILOT_WRITER_PASSWORD:?set COPILOT_WRITER_PASSWORD in .env}
+    volumes:
+      - prod_local_data:/var/lib/postgresql/data
+      - ./deploy/prod_local/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+    ports:
+      - "127.0.0.1:5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d shop"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  copilot_meta_data:
+  prod_local_data:
