@@ -9,8 +9,10 @@ Rules (owner's design, see docs/DECISIONS.md):
 - Parse error or no statements -> forbidden (fail closed).
 - Statement ALLOWLIST; any other statement type is forbidden by default.
 - ALTER TABLE is classified per subcommand; unlisted subcommands are forbidden.
-- Deny list is forbidden even with allow_destructive=True, and forbidden
-  function calls are found anywhere in the tree, not only at the top level.
+- Function calls anywhere in the tree must be unqualified or pg_catalog and
+  named in ALLOWED_FUNCTIONS (copilot/policy/functions.py); others are forbidden.
+- Deny list is forbidden even with allow_destructive=True; the function deny
+  list stays as a second layer behind the allowlist.
 - Destructive is allowed only when allow_destructive=True (a human checkbox).
 - Overall risk is the worst finding; one forbidden finding rejects everything.
 """
@@ -24,6 +26,8 @@ from pglast import ast, parse_sql
 from pglast.enums import AlterTableType as AT
 from pglast.enums import ObjectType as OT
 from pydantic import BaseModel
+
+from copilot.policy.functions import ALLOWED_FUNCTIONS
 
 Risk = Literal["additive", "risky", "destructive", "forbidden"]
 Finding = tuple[int, Risk, str]
@@ -226,6 +230,10 @@ def _inspect_subtree(root: ast.Node) -> list[tuple[Risk, str]]:
         if node is root:
             continue
         if isinstance(node, ast.FuncCall):
+            # Layer 1: default-deny allowlist. Layer 2: the explicit deny list,
+            # kept so the reason names the known-dangerous function.
+            if not _function_allowed(node):
+                out.append(("forbidden", f"function {_qualified_name(node)} not on allowlist"))
             name = _function_name(node)
             if name in _DENIED_FUNCTIONS or name.startswith(_DENIED_FUNCTION_PREFIXES):
                 out.append(("forbidden", f"call to {name}() is on the deny list"))
@@ -246,6 +254,18 @@ def _walk(node: object) -> Iterator[ast.Node]:
     elif isinstance(node, (list, tuple)):
         for item in node:
             yield from _walk(item)
+
+
+def _qualified_name(call: ast.FuncCall) -> str:
+    return ".".join(getattr(part, "sval", "?") for part in call.funcname)
+
+
+def _function_allowed(call: ast.FuncCall) -> bool:
+    """Unqualified or pg_catalog-qualified, and the exact (case-sensitive) name is allowlisted."""
+    parts = [getattr(part, "sval", None) for part in call.funcname]
+    if len(parts) == 2 and parts[0] == "pg_catalog":
+        parts = parts[1:]
+    return len(parts) == 1 and parts[0] in ALLOWED_FUNCTIONS
 
 
 def _function_name(call: ast.FuncCall) -> str:
