@@ -32,4 +32,7 @@ packages = ["copilot", "web"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["docker: needs a running Docker daemon and the postgres:16 image"]
+markers = [
+    "docker: needs a running Docker daemon and the postgres:16 image",
+    "prod_local: needs the Compose prod_local service on 127.0.0.1:5433",
+]

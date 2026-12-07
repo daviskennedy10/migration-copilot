@@ -9,6 +9,7 @@ from typing import Literal, TypedDict
 
 from pydantic import BaseModel, Field
 
+from copilot.db.blind_spots import BlindSpots
 from copilot.sandbox.runner import Postcondition, SandboxEvidence
 
 RiskLevel = Literal["additive", "risky", "destructive", "forbidden"]
@@ -30,6 +31,8 @@ class SchemaSnapshot(BaseModel):
     dump_sql: str
     schema_hash: str
     row_counts: dict[str, int] = Field(default_factory=dict)
+    # Kept apart from dump_sql: not loaded into the sandbox, not in the drift hash.
+    blind_spots: BlindSpots = Field(default_factory=BlindSpots)
 
 
 class MigrationPlan(BaseModel):
