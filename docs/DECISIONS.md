@@ -58,3 +58,25 @@ One short entry per decision, newest last.
   (Postgres's default; SET is forbidden, but a role-level search_path on the target could
   change it). Calls that do not appear as FuncCall nodes are not checked: operators,
   type input functions behind casts, and triggers already on the table.
+
+## 2026-12-06 · Pinned search_path and blind spots
+
+- **Trusted code pins `search_path = public`, not `pg_catalog, public`.** The runner
+  issues `SET LOCAL search_path = public` as its own command in the migration's
+  transaction (`copilot/db/search_path.py`; the apply node will reuse it), and the
+  prod_local roles get the same value via `ALTER ROLE`. When pg_catalog is not named,
+  Postgres searches it implicitly first, so the effective path is `{pg_catalog, public}`.
+  Naming pg_catalog first, as originally specified, makes it the creation schema and
+  every unqualified `CREATE TABLE` fails with `permission denied to create
+  "pg_catalog.x"` (verified on postgres:16).
+- **Known gap: exact-type overloads.** Postgres resolves overloads by argument types
+  before search_path order, so a planted `public.lower(varchar)` hijacks `lower()` on a
+  varchar column even with the pin (verified; recorded as a strict xfail test). The
+  blind-spots report flags such functions (`shadows_allowlisted`). A hard gate is still
+  an open decision.
+- **Blind spots are a separate field, `SchemaSnapshot.blind_spots`.** They are not loaded
+  into the sandbox and not part of the drift hash, so they stay advisory evidence for the
+  approver. Triggers are filtered to the tables the migration touches; functions,
+  operators and types are database-wide and always shown. FK and other internal triggers,
+  array types and table row types are omitted as noise. Extension objects are included
+  and flagged `from_extension`.
