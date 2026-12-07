@@ -126,3 +126,32 @@ def test_blocklist_still_fires_as_second_layer():
     reasons = [r for _, _, r in v.findings]
     assert "function pg_read_file not on allowlist" in reasons
     assert any("pg_read_file() is on the deny list" in r for r in reasons)
+
+
+# --------------------------------------------------------------------------
+# Shadowed allowlisted functions (overload hijack, docs/DECISIONS.md)
+# --------------------------------------------------------------------------
+
+SHADOW_REASON = "allowlisted function lower is also defined outside pg_catalog in the target"
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "UPDATE orders SET note = lower(note) WHERE id = 1",
+        "UPDATE orders SET note = pg_catalog.lower(note) WHERE id = 1",
+        "CREATE INDEX i ON orders (lower(note))",
+        "UPDATE orders SET note = 'x' WHERE lower(note) = 'a'",
+    ],
+)
+def test_call_to_shadowed_allowlisted_function_is_forbidden(sql):
+    v = check(sql, allow_destructive=True, shadowed_functions=frozenset({"lower"}))
+    assert v.risk == "forbidden", v
+    assert v.allowed is False
+    assert SHADOW_REASON in [r for _, _, r in v.findings]
+
+
+def test_shadowing_only_affects_the_shadowed_name():
+    sql = "UPDATE orders SET note = upper(note) WHERE id = 1"
+    assert check(sql, shadowed_functions=frozenset({"lower"})).allowed
+    assert check("UPDATE orders SET note = lower(note) WHERE id = 1").allowed  # default: nothing shadowed

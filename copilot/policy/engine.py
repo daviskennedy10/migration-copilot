@@ -118,8 +118,18 @@ _DROPPABLE = {
 # --------------------------------------------------------------------------
 
 
-def check(sql: str, allow_destructive: bool = False) -> PolicyVerdict:
-    """FR6: classify every statement; allow_destructive comes from a human, never the LLM."""
+def check(
+    sql: str,
+    allow_destructive: bool = False,
+    shadowed_functions: frozenset[str] = frozenset(),
+) -> PolicyVerdict:
+    """FR6: classify every statement; allow_destructive comes from a human, never the LLM.
+
+    shadowed_functions: allowlisted names the target also defines outside
+    pg_catalog (from the introspect blind spots). Postgres prefers an exact-type
+    overload over pg_catalog regardless of search_path, so any call to such a
+    name is forbidden.
+    """
     try:
         statements = [raw.stmt for raw in parse_sql(sql)]
     except Exception as exc:  # pglast.parser.ParseError and anything unexpected
@@ -130,7 +140,7 @@ def check(sql: str, allow_destructive: bool = False) -> PolicyVerdict:
     findings: list[Finding] = []
     for idx, stmt in enumerate(statements):
         findings += [(idx, cat, reason) for cat, reason in _classify_statement(stmt)]
-        findings += [(idx, cat, reason) for cat, reason in _inspect_subtree(stmt)]
+        findings += [(idx, cat, reason) for cat, reason in _inspect_subtree(stmt, shadowed_functions)]
     return _verdict(findings, allow_destructive)
 
 
@@ -224,7 +234,7 @@ def _references_a_column(expr: ast.Node) -> bool:
 # --------------------------------------------------------------------------
 
 
-def _inspect_subtree(root: ast.Node) -> list[tuple[Risk, str]]:
+def _inspect_subtree(root: ast.Node, shadowed: frozenset[str]) -> list[tuple[Risk, str]]:
     out: list[tuple[Risk, str]] = []
     for node in _walk(root):
         if node is root:
@@ -234,6 +244,9 @@ def _inspect_subtree(root: ast.Node) -> list[tuple[Risk, str]]:
             # kept so the reason names the known-dangerous function.
             if not _function_allowed(node):
                 out.append(("forbidden", f"function {_qualified_name(node)} not on allowlist"))
+            elif (call_name := node.funcname[-1].sval) in shadowed:
+                out.append(("forbidden", f"allowlisted function {call_name} is also defined "
+                                         "outside pg_catalog in the target"))
             name = _function_name(node)
             if name in _DENIED_FUNCTIONS or name.startswith(_DENIED_FUNCTION_PREFIXES):
                 out.append(("forbidden", f"call to {name}() is on the deny list"))
