@@ -68,15 +68,39 @@ One short entry per decision, newest last.
   Postgres searches it implicitly first, so the effective path is `{pg_catalog, public}`.
   Naming pg_catalog first, as originally specified, makes it the creation schema and
   every unqualified `CREATE TABLE` fails with `permission denied to create
-  "pg_catalog.x"` (verified on postgres:16).
+  "pg_catalog.x"` (verified on postgres:16). **The owner's original value
+  `pg_catalog, public` was wrong; the owner accepted `public`.**
 - **Known gap: exact-type overloads.** Postgres resolves overloads by argument types
   before search_path order, so a planted `public.lower(varchar)` hijacks `lower()` on a
   varchar column even with the pin (verified; recorded as a strict xfail test). The
-  blind-spots report flags such functions (`shadows_allowlisted`). A hard gate is still
-  an open decision.
+  blind-spots report flags such functions (`shadows_allowlisted`); the hard gate is below.
 - **Blind spots are a separate field, `SchemaSnapshot.blind_spots`.** They are not loaded
   into the sandbox and not part of the drift hash, so they stay advisory evidence for the
   approver. Triggers are filtered to the tables the migration touches; functions,
   operators and types are database-wide and always shown. FK and other internal triggers,
   array types and table row types are omitted as noise. Extension objects are included
   and flagged `from_extension`.
+
+## 2026-12-06 · Shadowed-function gate, verdict type, policy closed
+
+- **Hard gate for shadowed allowlisted functions.** `check(..., shadowed_functions=...)`
+  forbids any call to an allowlisted name that the target also defines outside
+  pg_catalog ("allowlisted function <name> is also defined outside pg_catalog in the
+  target"). The policy node derives the set from `schema_snapshot.blind_spots`. This
+  closes the exact-type overload gap the search_path pin cannot. An explicit
+  `pg_catalog.lower(...)` is forbidden too: the rule is by name, kept simple on purpose.
+- **The engine's `PolicyVerdict` is the only verdict type**; the duplicate in `state.py`
+  is gone. The verdict now carries `touched_tables` (schema.table from the parse tree)
+  for `BlindSpots.for_tables()` on the approval form.
+- **The policy node checks both up and down SQL.** Forbidden in either ends the run.
+  Destructive continues to the sandbox and is gated at approval, because
+  `allow_destructive` must come from the human checkbox, which does not exist yet at
+  policy time. The router fails closed if either verdict is missing.
+- **Known limitations, accepted, nothing built for them.** The engine and the
+  blind-spots report do not see: rewrite rules, event triggers, row level security
+  policies, domain check constraints, function-level `search_path` settings
+  (`ALTER FUNCTION ... SET search_path`), and triggers reached through foreign key
+  cascades (`for_tables` lists only triggers on tables the SQL names). The sandbox
+  still executes most of these, because they are part of the loaded schema, so their
+  effects can show up in the evidence.
+- **Policy work is closed** (owner's decision). No further hardening.
