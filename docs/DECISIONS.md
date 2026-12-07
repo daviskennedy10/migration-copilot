@@ -30,7 +30,8 @@ One short entry per decision, newest last.
   `pg_stat_file`, `pg_ls_*`, `pg_file_*`, and server administration functions.
 - **An UPDATE whose WHERE references no column counts as having no WHERE** (destructive).
   Reason: `WHERE true` and `WHERE 1 = 1` filter nothing. Known limit: `WHERE id = id`
-  still passes as risky; the sandbox row-count diff and the approver are the backstop.
+  still passes as risky. The sandbox row-count diff does not catch it (UPDATE keeps
+  the row count); postconditions and the approver are the backstop.
 - **Findings use statement_index -1 for script-level problems** (parse error, empty).
 
 ## 2026-12-06 · FR6 function allowlist
