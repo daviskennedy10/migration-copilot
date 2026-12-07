@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     meta_database_url: SecretStr = SecretStr("")
     prod_readonly_url: SecretStr = SecretStr("")
     prod_write_url: SecretStr = SecretStr("")
+    # Schema the introspect node dumps and counts (FR3).
+    target_schema: str = "public"
 
     # Budgets and rate limits (guardrail layer 6, FR1, FR8).
     max_retries: int = 3

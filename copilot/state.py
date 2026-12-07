@@ -28,7 +28,10 @@ RunStatus = Literal[
 class SchemaSnapshot(BaseModel):
     """FR3: schema read with the read-only role; hash feeds the FR13 drift check."""
 
+    # Schema + data, loaded into the sandbox (FR7).
     dump_sql: str
+    # Normalized schema-only text: what the LLM sees and what schema_hash covers.
+    schema_sql: str = ""
     schema_hash: str
     row_counts: dict[str, int] = Field(default_factory=dict)
     # Kept apart from dump_sql: not loaded into the sandbox, not in the drift hash.
