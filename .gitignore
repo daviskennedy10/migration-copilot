@@ -5,3 +5,4 @@ __pycache__/
 .pytest_cache/
 evals/results/*.jsonl
 .DS_Store
+.llm_cache/

@@ -15,6 +15,12 @@ class Settings(BaseSettings):
     # LLM (FR4, FR5) - model name must be verified before the LLM session.
     gemini_api_key: SecretStr = SecretStr("")
     gemini_model: str = ""
+    # Disk cache keyed by request hash, and the JSONL call trace (FR16).
+    llm_cache_dir: str = ".llm_cache"
+    llm_trace_path: str = "evals/results/llm_calls.jsonl"
+    llm_max_attempts: int = 5
+    llm_backoff_base_s: float = 1.0
+    llm_backoff_max_s: float = 30.0
 
     # Databases. Readonly URL is for LLM-facing nodes (FR3); the write URL is
     # only ever read inside the apply node (guardrail layer 1, FR12-FR14).
