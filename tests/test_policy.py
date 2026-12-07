@@ -314,3 +314,44 @@ def test_smuggle_10_tautological_where_counts_as_no_where(sql):
     v = check(sql)
     assert v.risk == "destructive", v
     assert v.allowed is False
+
+
+# --------------------------------------------------------------------------
+# touched_tables: for blind_spots.for_tables() on the approval form
+# --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "sql, expected",
+    [
+        ("ALTER TABLE orders ADD COLUMN notes text", ["public.orders"]),
+        ("CREATE INDEX i ON sales.orders (created_at)", ["sales.orders"]),
+        ("CREATE TABLE notes (id int)", ["public.notes"]),
+        ("ALTER TABLE customers RENAME COLUMN a TO b", ["public.customers"]),
+        ("DROP TABLE audit_log, archive.old_orders", ["archive.old_orders", "public.audit_log"]),
+        ("TRUNCATE orders", ["public.orders"]),
+        ("DELETE FROM orders WHERE id = 1", ["public.orders"]),
+        (
+            "UPDATE orders o SET note = c.name FROM customers c WHERE c.id = o.customer_id",
+            ["public.customers", "public.orders"],
+        ),
+        ("INSERT INTO archive SELECT * FROM orders WHERE id < 10", ["public.archive", "public.orders"]),
+        (
+            "ALTER TABLE orders ADD CONSTRAINT fk FOREIGN KEY (customer_id) REFERENCES customers (id)",
+            ["public.customers", "public.orders"],
+        ),
+        (
+            "WITH gone AS (DELETE FROM audit_log RETURNING id) "
+            "UPDATE orders SET note = 'x' WHERE id IN (SELECT id FROM gone)",
+            ["public.audit_log", "public.orders"],
+        ),
+        (
+            "ALTER TABLE orders ADD COLUMN a int; UPDATE customers SET name = 'x' WHERE id = 1",
+            ["public.customers", "public.orders"],
+        ),
+        ("DROP INDEX orders_status_idx", []),
+        ("ALTER TABLE orders ADD COLUMN", []),  # parse error
+    ],
+)
+def test_touched_tables(sql, expected):
+    assert check(sql).touched_tables == expected

@@ -44,6 +44,9 @@ class PolicyVerdict(BaseModel):
     allowed: bool
     risk: Risk
     findings: list[Finding]
+    # schema.table for every table the SQL names (written, read, referenced,
+    # created or dropped); the approval form passes it to BlindSpots.for_tables().
+    touched_tables: list[str] = []
 
 
 # --------------------------------------------------------------------------
@@ -141,13 +144,30 @@ def check(
     for idx, stmt in enumerate(statements):
         findings += [(idx, cat, reason) for cat, reason in _classify_statement(stmt)]
         findings += [(idx, cat, reason) for cat, reason in _inspect_subtree(stmt, shadowed_functions)]
-    return _verdict(findings, allow_destructive)
+    return _verdict(findings, allow_destructive, _touched_tables(statements))
 
 
-def _verdict(findings: list[Finding], allow_destructive: bool) -> PolicyVerdict:
+def _verdict(findings: list[Finding], allow_destructive: bool, touched: list[str] | None = None) -> PolicyVerdict:
     risk = max((cat for _, cat, _ in findings), key=_SEVERITY.__getitem__)
     allowed = risk in ("additive", "risky") or (risk == "destructive" and allow_destructive)
-    return PolicyVerdict(allowed=allowed, risk=risk, findings=findings)
+    return PolicyVerdict(allowed=allowed, risk=risk, findings=findings, touched_tables=touched or [])
+
+
+def _touched_tables(statements: list[ast.Node]) -> list[str]:
+    """Every RangeVar plus DROP TABLE targets, schema-qualified; CTE names excluded."""
+    nodes = [n for stmt in statements for n in _walk(stmt)]
+    cte_names = {n.ctename for n in nodes if isinstance(n, ast.CommonTableExpr)}
+    tables: set[str] = set()
+    for n in nodes:
+        if isinstance(n, ast.RangeVar):
+            if n.schemaname is None and n.relname in cte_names:
+                continue
+            tables.add(f"{n.schemaname or 'public'}.{n.relname}")
+        elif isinstance(n, ast.DropStmt) and n.removeType == OT.OBJECT_TABLE:
+            for name in n.objects:
+                parts = [part.sval for part in name]
+                tables.add(".".join(parts[-2:]) if len(parts) > 1 else f"public.{parts[0]}")
+    return sorted(tables)
 
 
 # --------------------------------------------------------------------------
