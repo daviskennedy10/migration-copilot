@@ -24,6 +24,7 @@ from docker.models.containers import Container
 from pydantic import BaseModel, Field
 
 from copilot.config import Settings, get_settings
+from copilot.db.search_path import PIN_SEARCH_PATH_SQL
 
 SANDBOX_LABEL = "migration_copilot.sandbox"
 _PSQL = ["psql", "-h", "127.0.0.1", "-U", "postgres", "-d", "postgres", "-X", "-q"]
@@ -240,18 +241,24 @@ class Sandbox:
         return f"/tmp/{name}"
 
     def _query(self, sql: str) -> tuple[int, str, str]:
-        return self._exec([*_PSQL, "-At", "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=verbose", "-c", sql])
+        """One transaction: pin search_path (trusted wrapper), then the query."""
+        return self._exec([*_PSQL, "-At", "--single-transaction", "-v", "ON_ERROR_STOP=1",
+                           "-v", "VERBOSITY=verbose", "-c", PIN_SEARCH_PATH_SQL, "-c", sql])
 
     # ----------------------------------------------------------------------
     # Public operations
     # ----------------------------------------------------------------------
 
     def run_sql(self, sql: str) -> SqlResult:
-        """FR7/FR8: run a script in ONE transaction; stop and roll back on first error."""
+        """FR7/FR8: run a script in ONE transaction; stop and roll back on first error.
+
+        The runner, not the migration, pins search_path first: psql wraps the -c
+        and the -f in the same BEGIN/COMMIT, so SET LOCAL covers the whole script.
+        """
         path = self._put_file(f"script_{uuid.uuid4().hex[:8]}.sql", sql)
         code, _, err = self._exec(
             [*_PSQL, "--single-transaction", "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=verbose",
-             "--echo-errors", "-f", path]
+             "--echo-errors", "-c", PIN_SEARCH_PATH_SQL, "-f", path]
         )
         return SqlResult(success=True) if code == 0 else parse_psql_error(err)
 

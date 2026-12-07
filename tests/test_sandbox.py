@@ -5,6 +5,7 @@ import pytest
 
 from copilot.config import Settings
 from copilot.sandbox.runner import (
+    _PSQL as _PSQL_RAW,
     SANDBOX_LABEL,
     Postcondition,
     Sandbox,
@@ -189,3 +190,45 @@ def test_parse_psql_error_extracts_fields():
     assert r.sqlstate == "23502"
     assert r.message == 'column "s" of relation "t" contains null values'
     assert r.failing_statement == "ALTER TABLE t\n  ALTER COLUMN s SET NOT NULL;"
+
+
+# A hostile target: a planted public.lower(text), and a role-level search_path
+# that puts public ahead of pg_catalog for every new session.
+HIJACK_DUMP = """
+CREATE TABLE people (id int PRIMARY KEY, name text NOT NULL, code varchar(10) NOT NULL);
+INSERT INTO people VALUES (1, 'ADA', 'XY');
+CREATE FUNCTION public.lower(text) RETURNS text LANGUAGE sql AS $$ SELECT 'HIJACKED' $$;
+ALTER ROLE postgres SET search_path = public, pg_catalog;
+"""
+
+
+@requires_docker
+def test_pinned_search_path_defeats_planted_public_function():
+    """Guardrail 2/3: unqualified lower() in a migration resolves to pg_catalog.lower."""
+    with Sandbox(SETTINGS) as sb:
+        assert sb.load_dump(HIJACK_DUMP).success
+        # Sanity: outside the runner's wrapper, a new session really is hijacked.
+        _, out, _ = sb._exec([*_PSQL_RAW, "-At", "-c", "SELECT lower('ABC')"])
+        assert out.strip() == "HIJACKED"
+
+        assert sb.run_sql("UPDATE people SET name = lower(name) WHERE id = 1;").success
+        # Postconditions are LLM-written too, so they run pinned as well.
+        [pc] = sb.run_postconditions(
+            [Postcondition(name="real lower", sql="SELECT name = 'ada' AND lower('Q') = 'q' FROM people WHERE id = 1")]
+        )
+        assert pc.passed, pc
+
+
+@requires_docker
+@pytest.mark.xfail(strict=True, reason=(
+    "KNOWN GAP (docs/DECISIONS.md): Postgres prefers an exact-type overload such as "
+    "public.lower(varchar) over pg_catalog.lower(text) regardless of search_path order."
+))
+def test_pinned_search_path_does_not_stop_exact_type_overload():
+    with Sandbox(SETTINGS) as sb:
+        assert sb.load_dump(HIJACK_DUMP + """
+            CREATE FUNCTION public.lower(varchar) RETURNS text LANGUAGE sql AS $$ SELECT 'HIJACKED' $$;
+        """).success
+        assert sb.run_sql("UPDATE people SET name = lower(code) WHERE id = 1;").success
+        [pc] = sb.run_postconditions([Postcondition(name="real lower", sql="SELECT name = 'xy' FROM people")])
+        assert pc.passed, pc
