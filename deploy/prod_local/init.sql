@@ -15,12 +15,17 @@ REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 CREATE ROLE copilot_writer LOGIN PASSWORD :'rw_pw'
     NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 GRANT CONNECT ON DATABASE :"dbname" TO copilot_writer;
+-- Pinned search_path (guardrail 2): pg_catalog is searched implicitly first, so
+-- built-ins win over same-signature functions in public. Naming pg_catalog
+-- explicitly would make it the creation schema and break CREATE TABLE.
+ALTER ROLE copilot_writer SET search_path = public;
 GRANT USAGE, CREATE ON SCHEMA public TO copilot_writer;
 
 -- copilot_readonly: SELECT + catalog access only, for LLM-facing nodes (FR3).
 CREATE ROLE copilot_readonly LOGIN PASSWORD :'ro_pw'
     NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 ALTER ROLE copilot_readonly SET default_transaction_read_only = on;
+ALTER ROLE copilot_readonly SET search_path = public;
 GRANT CONNECT ON DATABASE :"dbname" TO copilot_readonly;
 GRANT USAGE ON SCHEMA public TO copilot_readonly;
 -- Tables the writer creates later stay readable by the readonly role.
