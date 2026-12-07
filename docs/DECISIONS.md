@@ -104,3 +104,29 @@ One short entry per decision, newest last.
   still executes most of these, because they are part of the loaded schema, so their
   effects can show up in the evidence.
 - **Policy work is closed** (owner's decision). No further hardening.
+
+## 2026-12-06 · Roles, introspect node, LLM client
+
+- **writer() is guarded by a static test, not at runtime.** `tests/test_roles.py` parses
+  every module under copilot, web, evals and scripts and fails if anything except
+  `copilot/nodes/apply.py` imports or references it, in any import form. Dynamic imports
+  (`importlib`, `getattr` on a string) are not detected.
+- **readonly() also sets READ ONLY on the client**, on top of the role's
+  `default_transaction_read_only`, so a misconfigured role still cannot write.
+- **pg_dump runs in a short-lived postgres:16 container**, not in the app image or on the
+  host. Reason: its major version then always matches the sandbox (PRD), and nothing extra
+  is installed. Unlike the sandbox it has a network (it must reach the target); it joins
+  the app's own Compose network, or uses host.docker.internal for a localhost URL.
+- **The snapshot keeps three texts apart:** `schema_sql` (normalized schema; for the LLM
+  and `schema_hash`), `dump_sql` (schema plus data; for the sandbox) and `blind_spots`.
+  `dump_sql` is a full data copy: fine for the demo, and a known limit for large targets
+  (PRD: data fidelity). pg_dump's `CREATE SCHEMA x;` becomes `IF NOT EXISTS` so the dump
+  loads into a sandbox that already has public.
+- **FR15 memory is not loaded yet**; `memory_context` is empty.
+- **No model name is hard-coded.** It comes from `GEMINI_MODEL` and is checked with
+  `scripts/smoke_llm.py --list-models` (PRD: verify before coding).
+- **The LLM trace never contains prompt text**, only its hash, because prompts carry the
+  target's schema and data. Thinking tokens are counted as output tokens, as they are
+  billed. Cache hits are logged with `cached: true` so cost reports can exclude them.
+- **Retries are our own, not the SDK's,** so attempts are counted in the trace and tests
+  can drive them. Only 408, 429, 5xx and transport errors are retried.
