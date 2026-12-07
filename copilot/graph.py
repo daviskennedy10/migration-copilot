@@ -50,9 +50,11 @@ def route_after_intake(state: CopilotState) -> str:
 
 
 def route_after_policy(state: CopilotState) -> str:
-    """FR6: forbidden statements end the run (recorded for the audit trail)."""
-    verdict = state.get("policy_verdict")
-    return "record" if verdict is not None and verdict.forbidden else "sandbox"
+    """FR6: forbidden in up or down SQL ends the run; a missing verdict fails closed."""
+    verdicts = (state.get("policy_verdict"), state.get("down_policy_verdict"))
+    if any(v is None or v.risk == "forbidden" for v in verdicts):
+        return "record"
+    return "sandbox"
 
 
 def route_after_verify(state: CopilotState, max_retries: int | None = None) -> str:

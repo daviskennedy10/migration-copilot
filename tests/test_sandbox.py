@@ -220,15 +220,34 @@ def test_pinned_search_path_defeats_planted_public_function():
 
 
 @requires_docker
-@pytest.mark.xfail(strict=True, reason=(
-    "KNOWN GAP (docs/DECISIONS.md): Postgres prefers an exact-type overload such as "
-    "public.lower(varchar) over pg_catalog.lower(text) regardless of search_path order."
-))
-def test_pinned_search_path_does_not_stop_exact_type_overload():
+def test_exact_type_overload_is_stopped_by_policy_not_search_path():
+    """An exact-type overload beats the pin, so the policy check must block the call.
+
+    Postgres prefers public.lower(varchar) over pg_catalog.lower(text) for a
+    varchar argument whatever the search_path. Introspection flags the planted
+    function (tests/test_blind_spots.py), the policy node turns that into
+    shadowed_functions, and the engine forbids the migration before any sandbox.
+    """
+    from copilot.db.blind_spots import BlindSpots, FunctionInfo
+    from copilot.nodes.policy import shadowed_functions
+    from copilot.policy.engine import check
+    from copilot.state import SchemaSnapshot
+
+    migration = "UPDATE people SET name = lower(code) WHERE id = 1;"
+    planted = FunctionInfo(schema_name="public", name="lower", arguments="character varying",
+                           kind="function", language="sql", security_definer=False,
+                           from_extension=False, shadows_allowlisted=True)
+    snapshot = SchemaSnapshot(dump_sql="", schema_hash="", blind_spots=BlindSpots(functions=[planted]))
+
+    verdict = check(migration, shadowed_functions=shadowed_functions(snapshot))
+    assert verdict.risk == "forbidden"
+    assert verdict.allowed is False
+
+    # Why the gate is needed: run anyway, and the pinned runner is still hijacked.
     with Sandbox(SETTINGS) as sb:
         assert sb.load_dump(HIJACK_DUMP + """
             CREATE FUNCTION public.lower(varchar) RETURNS text LANGUAGE sql AS $$ SELECT 'HIJACKED' $$;
         """).success
-        assert sb.run_sql("UPDATE people SET name = lower(code) WHERE id = 1;").success
-        [pc] = sb.run_postconditions([Postcondition(name="real lower", sql="SELECT name = 'xy' FROM people")])
+        assert sb.run_sql(migration).success
+        [pc] = sb.run_postconditions([Postcondition(name="hijacked", sql="SELECT name = 'HIJACKED' FROM people")])
         assert pc.passed, pc

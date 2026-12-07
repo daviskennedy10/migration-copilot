@@ -10,9 +10,9 @@ from typing import Literal, TypedDict
 from pydantic import BaseModel, Field
 
 from copilot.db.blind_spots import BlindSpots
+from copilot.policy.engine import PolicyVerdict
 from copilot.sandbox.runner import Postcondition, SandboxEvidence
 
-RiskLevel = Literal["additive", "risky", "destructive", "forbidden"]
 RunStatus = Literal[
     "running",
     "needs_clarification",
@@ -40,23 +40,6 @@ class MigrationPlan(BaseModel):
 
     steps: list[str]
     postconditions: list[Postcondition]
-
-
-class StatementVerdict(BaseModel):
-    """FR6: classification of one parsed statement."""
-
-    sql: str
-    category: RiskLevel
-    reason: str = ""
-
-
-class PolicyVerdict(BaseModel):
-    """FR6: overall verdict from the policy engine."""
-
-    risk_level: RiskLevel
-    statements: list[StatementVerdict] = Field(default_factory=list)
-    forbidden: bool = False
-    needs_elevated_approval: bool = False
 
 
 class FailureFeedback(BaseModel):
@@ -97,8 +80,9 @@ class CopilotState(TypedDict, total=False):
     plan: MigrationPlan
     up_sql: str
     down_sql: str
-    # Policy (FR6)
+    # Policy (FR6): the engine's verdict for each script
     policy_verdict: PolicyVerdict
+    down_policy_verdict: PolicyVerdict
     # Sandbox / Verify (FR7, FR8)
     sandbox_evidence: SandboxEvidence
     verify_passed: bool
