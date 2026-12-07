@@ -32,3 +32,28 @@ One short entry per decision, newest last.
   Reason: `WHERE true` and `WHERE 1 = 1` filter nothing. Known limit: `WHERE id = id`
   still passes as risky; the sandbox row-count diff and the approver are the backstop.
 - **Findings use statement_index -1 for script-level problems** (parse error, empty).
+
+## 2026-12-06 · FR6 function allowlist
+
+- **Function calls are default deny.** A call passes only if it is unqualified or
+  `pg_catalog.`-qualified and its exact name is in `ALLOWED_FUNCTIONS`
+  (`copilot/policy/functions.py`). The old deny list stays as a second layer.
+  - **Tradeoff:** a blocklist misses whatever we forgot (the review already found
+    `set_config` and `query_to_xml`), and it can never cover user-defined or extension
+    functions in the target database. An allowlist will instead **block some legitimate
+    migrations** (for example `nextval`, JSON functions, `coalesce`-style helpers written
+    as functions). We accept that: a false block costs one retry or a one-line,
+    reviewed addition to the set, while a false allow can reach production. The Generate
+    prompt lists the set so the model stays inside it, and the eval's false-block rate
+    tells us what to add.
+- **Names match exactly (case-sensitive).** Quoted `"LOWER"` is a different function from
+  `lower` in Postgres, so it is forbidden. Any qualification except `pg_catalog`
+  (including `public.lower` and three-part names) is forbidden.
+- **Added beyond the starting list:** `ltrim`, `rtrim`, `extract`, `timezone`, `position`,
+  `similar_to_escape` (the parser turns TRIM(LEADING/TRAILING), EXTRACT, AT TIME ZONE,
+  POSITION and SIMILAR TO into these calls), and `date_part`, `replace`, `split_part`,
+  `left`, `right`, `row_number` for common backfills.
+- **Known limits:** unqualified names rely on `pg_catalog` being first on the search path
+  (Postgres's default; SET is forbidden, but a role-level search_path on the target could
+  change it). Calls that do not appear as FuncCall nodes are not checked: operators,
+  type input functions behind casts, and triggers already on the table.
