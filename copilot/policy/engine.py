@@ -61,8 +61,20 @@ _DENIED_STATEMENTS: dict[type, str] = {
 
 _DENIED_SETTINGS = {"role", "session_authorization"}
 
-_DENIED_FUNCTIONS = {"pg_read_file", "pg_read_binary_file", "pg_ls_dir", "lo_import", "lo_export"}
-_DENIED_FUNCTION_PREFIXES = ("dblink",)
+_DENIED_FUNCTIONS = {
+    # Owner's design: file system and remote access.
+    "pg_read_file", "pg_read_binary_file", "pg_ls_dir", "lo_import", "lo_export",
+    # Added by the adversarial review (docs/DECISIONS.md):
+    # function form of SET ROLE / SET SESSION AUTHORIZATION.
+    "set_config",
+    # Functions that execute SQL passed as a string, hiding it from the parser.
+    "query_to_xml", "query_to_xmlschema", "query_to_xml_and_xmlschema",
+    "cursor_to_xml", "cursor_to_xmlschema", "ts_stat",
+    # Other server file access and server/session administration.
+    "pg_stat_file", "pg_reload_conf", "pg_rotate_logfile", "pg_promote",
+    "pg_terminate_backend", "pg_cancel_backend", "pg_switch_wal",
+}
+_DENIED_FUNCTION_PREFIXES = ("dblink", "pg_ls_", "pg_file_")
 
 # --------------------------------------------------------------------------
 # Allowlist details
@@ -192,8 +204,15 @@ def _classify_dml(stmt: ast.Node) -> tuple[Risk, str]:
     if isinstance(stmt, ast.UpdateStmt):
         if stmt.whereClause is None:
             return ("destructive", "UPDATE without WHERE rewrites every row")
+        if not _references_a_column(stmt.whereClause):
+            # WHERE true / WHERE 1 = 1 filters nothing (adversarial review #10).
+            return ("destructive", "UPDATE whose WHERE references no column rewrites every row")
         return ("risky", "UPDATE with WHERE")
     return ("risky", "INSERT")
+
+
+def _references_a_column(expr: ast.Node) -> bool:
+    return any(isinstance(n, ast.ColumnRef) for n in _walk(expr))
 
 
 # --------------------------------------------------------------------------

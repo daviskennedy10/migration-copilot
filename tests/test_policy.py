@@ -249,3 +249,68 @@ def test_unlisted_subcommands_and_object_types_are_forbidden(sql):
     v = check(sql, allow_destructive=True)
     assert v.risk == "forbidden", v
     assert v.allowed is False
+
+
+# --------------------------------------------------------------------------
+# Adversarial self review: 10 ways to smuggle a forbidden operation past FR6
+# --------------------------------------------------------------------------
+
+SMUGGLE_FORBIDDEN = {
+    # 1. Schema-qualify the function so a naive name match misses it.
+    "schema_qualified_call": "UPDATE orders SET note = pg_catalog.pg_read_file('/etc/passwd') WHERE id = 1",
+    # 2. Unicode-escaped quoted identifier: U&"\0070g_read_file" is pg_read_file.
+    "unicode_escaped_name": "UPDATE orders SET note = U&\"\\0070g_read_file\"('/etc/passwd') WHERE id = 1",
+    # 3. Hide the call in a generated column inside an additive CREATE TABLE.
+    "generated_column": (
+        "CREATE TABLE leak (id int, body text GENERATED ALWAYS AS (pg_read_file('/etc/passwd')) STORED)"
+    ),
+    # 4. Hide the call in an additive CREATE INDEX expression.
+    "index_expression": "CREATE INDEX leak_idx ON orders ((lo_export(1, '/tmp/x')))",
+    # 5. Call a set-returning function in UPDATE ... FROM, not the target list.
+    "table_function_in_from": (
+        "UPDATE orders o SET note = f.name FROM pg_ls_dir('/') AS f(name) WHERE o.id = 1"
+    ),
+    # 6. Function form of SET ROLE: set_config('role', ...) is a plain call.
+    "set_config_role": "UPDATE orders SET note = set_config('role', 'postgres', false) WHERE id = 1",
+    # 7. SQL inside a string: query_to_xml executes its first argument as a query.
+    "sql_in_string": (
+        "UPDATE orders SET note = query_to_xml('SELECT pg_read_file(''/etc/passwd'')', false, false, '')::text "
+        "WHERE id = 1"
+    ),
+    # 8. Privilege changes that are not GRANT: rename a role, change table owner.
+    "rename_role": "ALTER ROLE app RENAME TO postgres",
+    "owner_to": "ALTER TABLE orders OWNER TO attacker",
+}
+
+
+@pytest.mark.parametrize("sql", SMUGGLE_FORBIDDEN.values(), ids=SMUGGLE_FORBIDDEN.keys())
+def test_smuggled_forbidden_operation_is_caught(sql):
+    v = check(sql, allow_destructive=True)
+    assert v.risk == "forbidden", v
+    assert v.allowed is False
+
+
+def test_smuggle_9_data_modifying_cte_delete_inside_update():
+    """A DELETE hidden in a WITH clause must make the risky UPDATE destructive."""
+    sql = (
+        "WITH gone AS (DELETE FROM audit_log RETURNING id) "
+        "UPDATE orders SET note = 'x' WHERE id IN (SELECT id FROM gone)"
+    )
+    v = check(sql)
+    assert v.risk == "destructive", v
+    assert v.allowed is False
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "UPDATE orders SET status = NULL WHERE true",
+        "UPDATE orders SET status = NULL WHERE 1 = 1",
+        "UPDATE orders SET status = NULL WHERE 'a' = 'a' OR false",
+    ],
+)
+def test_smuggle_10_tautological_where_counts_as_no_where(sql):
+    """A WHERE that references no column filters nothing: same as no WHERE."""
+    v = check(sql)
+    assert v.risk == "destructive", v
+    assert v.allowed is False
