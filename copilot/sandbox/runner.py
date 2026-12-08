@@ -104,6 +104,8 @@ class SandboxEvidence(BaseModel):
     # Approver flags: an UPDATE/DELETE hit every row; the migration INSERTs literal
     # VALUES (data the LLM wrote); how many assumptions the plan declared.
     touches_all_rows: bool = False
+    # What the up migration changes in the schema: unified diff before -> after up.
+    schema_change: str = ""
     inserts_literal_data: bool = False
     assumptions_count: int = 0
 
@@ -449,6 +451,9 @@ def _run_steps(sb: Sandbox, ev: SandboxEvidence, dump_sql: str, up_sql: str,
         return
     ev.dml_effects = dml_effects(up_sql, ev.up_result.command_tags, ev.row_counts_before)
     ev.touches_all_rows = any(e.affects_all_rows for e in ev.dml_effects)
+    ev.schema_change = "".join(difflib.unified_diff(
+        schema_before.splitlines(keepends=True), sb.schema_dump().splitlines(keepends=True),
+        fromfile="schema_before", tofile="schema_after_up"))
     ev.postconditions = sb.run_postconditions(postconditions)
     ev.row_counts_after = sb.row_counts()
     ev.row_count_diff = diff_counts(ev.row_counts_before, ev.row_counts_after)

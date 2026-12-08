@@ -81,8 +81,7 @@ FAILED_23502 = SandboxEvidence(success=False, failed_step="up", up_result=SqlRes
     failing_statement="ALTER TABLE orders ALTER COLUMN status SET NOT NULL;"))
 
 
-def _run(tmp_path, responses, *, prove=None, statuses=TRAP_STATUSES, request="make orders.status NOT NULL",
-         max_retries=3, allow_destructive=False):
+def _run_deps(tmp_path, responses, *, prove=None, statuses=TRAP_STATUSES, max_retries=3):
     store = ArtifactStore(tmp_path / "artifacts")
     snapshot = SchemaSnapshot(
         dump_ref=store.put(_trap_dump(statuses)),
@@ -97,11 +96,17 @@ def _run(tmp_path, responses, *, prove=None, statuses=TRAP_STATUSES, request="ma
     tracer = Tracer(tmp_path / "trace.jsonl")
     deps = Deps(settings, llm=llm, prove=prove, take_snapshot=lambda s, store=None: snapshot,
                 store=store, tracer=tracer)
+    return deps, llm
+
+
+def _run(tmp_path, responses, *, prove=None, statuses=TRAP_STATUSES, request="make orders.status NOT NULL",
+         max_retries=3, allow_destructive=False):
+    deps, llm = _run_deps(tmp_path, responses, prove=prove, statuses=statuses, max_retries=max_retries)
     graph = build_graph(checkpointer=InMemorySaver(), deps=deps, interrupt_before=["approval"])
     final = graph.invoke({"request": request, "database_id": "prod_local", "run_id": "run-1",
                           "allow_destructive": allow_destructive},
                          {"configurable": {"thread_id": "t1"}})
-    return final, llm, tracer
+    return final, llm, deps.tracer
 
 
 def _nodes(tracer):

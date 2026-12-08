@@ -49,19 +49,20 @@ def test_verify_pass_goes_to_approval():
     [("approve", "apply"), ("reject_with_feedback", "plan"), ("reject", "record")],
 )
 def test_approval_routing(action, expected):
-    decision = ApprovalDecision(action=action, approver="lead")
-    assert route_after_approval({"approval": decision}) == expected
+    decision = ApprovalDecision(action=action, approver="lead", approved_hash="h")
+    assert route_after_approval({"approval": decision, "sql_hash": "h", "human_rounds": 1}) == expected
 
 
 def test_missing_decision_never_reaches_apply():
     assert route_after_approval({}) == "record"
 
 
-def test_stub_nodes_name_their_fr():
-    from copilot.nodes.approval import approval
+def test_apply_stub_writes_nothing_and_names_its_fr():
+    from copilot.nodes.apply import apply
 
-    with pytest.raises(NotImplementedError, match="FR9"):
-        approval({})
+    result = apply({})["apply_result"]
+    assert result.success is False
+    assert "FR12" in result.message and "nothing was written" in result.message
 
 
 # --------------------------------------------------------------------------

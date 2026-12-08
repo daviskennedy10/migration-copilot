@@ -5,6 +5,7 @@ postconditions, up/down SQL, policy verdict, sandbox evidence, retry count,
 approval decision and SQL hash.
 """
 
+from datetime import datetime
 from typing import Literal, TypedDict
 
 from pydantic import BaseModel, Field
@@ -20,6 +21,7 @@ RunStatus = Literal[
     "blocked_by_policy",
     "retries_exhausted",
     "awaiting_approval",
+    "approved",
     "rejected",
     "applied",
     "apply_failed",
@@ -89,6 +91,11 @@ class ApprovalDecision(BaseModel):
     action: Literal["approve", "reject", "reject_with_feedback"]
     approver: str
     feedback: str = ""
+    # The phrase typed for an elevated (destructive) run.
+    typed_phrase: str | None = None
+    # SHA256 of up_sql + down_sql the approver saw (FR12); must match on approve.
+    approved_hash: str | None = None
+    decided_at: datetime | None = None
 
 
 class ApplyResult(BaseModel):

@@ -11,7 +11,7 @@ approval (PRD: Guardrails, last paragraph).
     policy    -> sandbox (pass) | generate (blocked, budget left) | record (budget spent)   FR6, FR8
     sandbox   -> verify
     verify    -> approval (pass) | plan (retry) | record (budget spent)   FR8
-    approval  -> apply | plan (reject with feedback) | record (reject)   FR11
+    approval  -> apply (approve, hash matches) | plan (feedback, <= 3 rounds) | record   FR11
     apply     -> record -> END
 """
 
@@ -82,12 +82,24 @@ def route_after_verify(state: CopilotState, max_retries: int | None = None) -> s
     return "plan" if state.get("retry_count", 0) <= budget else "record"
 
 
-def route_after_approval(state: CopilotState) -> str:
-    """FR11: approve -> apply; reject with feedback -> plan; plain reject -> record."""
+def route_after_approval(state: CopilotState, max_rounds: int | None = None) -> str:
+    """FR11/FR12: approve -> apply; reject with feedback -> plan (capped); else record.
+
+    Apply is reached only by an approve whose hash equals the hash of the SQL
+    in state; anything else, including no decision, fails closed to record.
+    """
+    from copilot.approval import MAX_HUMAN_ROUNDS
+
     decision = state.get("approval")
     if decision is None:
-        return "record"  # fail closed: no decision never reaches apply
-    return {"approve": "apply", "reject_with_feedback": "plan"}.get(decision.action, "record")
+        return "record"
+    if decision.action == "approve":
+        ok = decision.approved_hash is not None and decision.approved_hash == state.get("sql_hash")
+        return "apply" if ok else "record"
+    if decision.action == "reject_with_feedback":
+        cap = MAX_HUMAN_ROUNDS if max_rounds is None else max_rounds
+        return "plan" if 0 < state.get("human_rounds", 0) <= cap else "record"
+    return "record"
 
 
 def _outcome(name: str, out: dict) -> str:

@@ -115,6 +115,17 @@ def request_block(request: str) -> str:
     return f"<change-request>\n{request}\n</change-request>"
 
 
+def approver_block(feedback: list[str]) -> str:
+    """TRUSTED: instructions from the human approver (reject with feedback, FR11).
+
+    Kept apart from the untrusted-data blocks on purpose: this is the one piece
+    of text after the request that the model should follow.
+    """
+    items = "\n".join(f"- {f}" for f in feedback)
+    return ("The human approver rejected the previous proposal. Their instructions are TRUSTED; "
+            "follow them, latest last:\n<approver-instructions>\n" + items + "\n</approver-instructions>")
+
+
 def focus_tables(state: CopilotState) -> list[str]:
     """Tables the request names, plus those the last generated SQL touched."""
     snapshot: SchemaSnapshot = state["schema_snapshot"]
@@ -156,7 +167,10 @@ def _failures(failures: Iterable[FailureFeedback]) -> str:
 
 
 def plan_prompt(state: CopilotState, sample_limit: int) -> str:
-    parts = ["Change request:", request_block(state.get("request", "")), _context(state, sample_limit)]
+    parts = ["Change request:", request_block(state.get("request", ""))]
+    if state.get("human_feedback"):
+        parts.append(approver_block(state["human_feedback"]))
+    parts.append(_context(state, sample_limit))
     if state.get("failures"):
         parts += ["Earlier attempts failed. Structured failures, oldest first:", _failures(state["failures"])]
         if state.get("up_sql") or state.get("down_sql"):
@@ -171,6 +185,7 @@ def generate_prompt(state: CopilotState, sample_limit: int) -> str:
     plan: MigrationPlan = state["plan"]
     parts = [
         "Change request:", request_block(state.get("request", "")),
+        *([approver_block(state["human_feedback"])] if state.get("human_feedback") else []),
         _context(state, sample_limit),
         "Plan (steps, then the postconditions your SQL must make true):",
         untrusted("plan", plan.model_dump_json(indent=1)),
