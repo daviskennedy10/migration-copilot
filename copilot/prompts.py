@@ -85,7 +85,12 @@ Rules, enforced by a parser after you answer:
   filters on a column.
 - down_sql must restore the schema exactly as it was. It may only drop or undo
   what up_sql created or changed.
-- Every UPDATE has a WHERE clause that references a column.
+- An UPDATE's WHERE selects exactly the rows that need the change (for example
+  WHERE status IS NULL). Never add a condition that is true for every row, such
+  as "id IS NOT NULL" or "id > 0", to get past the rules above.
+- If the request depends on a table, column or value that is not in the schema,
+  do not invent a substitute: write SQL that uses what the request names, so the
+  sandbox reports the real error.
 - End every statement with a semicolon. Plain SQL only, no markdown fences.
 If the policy rejected an earlier attempt, fix exactly what it rejected.
 {UNTRUSTED_RULE}"""
