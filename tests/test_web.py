@@ -103,3 +103,13 @@ def test_decision_on_a_finished_run_is_refused(make_client):
 def test_unknown_run_is_404(make_client):
     client, _, _ = make_client([])
     assert client.get("/runs/nope").status_code == 404
+
+
+def test_run_json_gives_status_and_payload(make_client):
+    client, _, _ = make_client([_plan(NO_NULLS), FIXED])
+    run_id = _submit(client, "make orders.status NOT NULL")
+    data = client.get(f"/runs/{run_id}.json").json()
+    assert data["status"] == "awaiting approval"
+    assert data["payload"]["sql_hash"] and data["plan"]["assumptions"]
+    client.auth = None
+    assert client.get(f"/runs/{run_id}.json").status_code == 401

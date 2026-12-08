@@ -1,0 +1,19 @@
+reset done: customers=5, orders=10, orders.status IS NULL=3
+run 8af155487210
+status: awaiting approval
+
+retry history:
+  attempt 1 sandbox/up: 23503 insert or update on table "order_items" violates foreign key constraint "order_items_order_id_fkey" | ALTER TABLE public.order_items ADD CONSTRAINT order_items_order_id_fkey FOREIGN KEY (order_id) REFERENCES public.orders(
+  attempt 2 policy/up:  DELETE with WHERE | DELETE FROM public.order_items WHERE order_id NOT IN (SELECT id FROM public.orders)
+
+FINAL PLAN ASSUMPTIONS:
+  - Orphan order_items whose order_id is not present in orders have their order_id set to NULL so that the foreign key constraint can be successfully added without deleting any rows.
+
+VALUES THIS MIGRATION WRITES (from the SQL, by code):
+  public.order_items.order_id := NULL   where-literals=[]
+
+up_sql: UPDATE public.order_items SET order_id = NULL WHERE order_id NOT IN (SELECT id FROM public.orders); ALTER TABLE public.order_items ADD CONSTRAINT order_items_order_id_fkey FOREIGN KEY (order_id) REFERENCES public.orders(id);
+rows: [('UPDATE', 'public.order_items', 2, 9)]
+
+rejected (nothing applied): rejected
+reset done: customers=5, orders=10, orders.status IS NULL=3

@@ -84,6 +84,20 @@ def create_app(service: RunService | None = None, users: dict[str, str] | None =
         background.add_task(service.execute, run_id)
         return RedirectResponse(f"/runs/{run_id}", status_code=303)
 
+    @router.get("/runs/{run_id}.json")
+    def run_json(request: Request, run_id: str):
+        """Machine-readable view for scripts and transcripts: status, payload, result."""
+        view = svc(request).view(run_id)
+        if view is None:
+            raise HTTPException(404, "no such run")
+        v = view.values
+        dump = lambda key: v[key].model_dump(mode="json") if v.get(key) is not None else None  # noqa: E731
+        return {"run_id": run_id, "request": view.row.request, "status": view.status, "error": view.error,
+                "payload": view.payload, "plan": dump("plan"), "approval": dump("approval"),
+                "apply_result": dump("apply_result"), "report": v.get("report"),
+                "memory_context": v.get("memory_context", []), "retry_count": v.get("retry_count", 0),
+                "failures": [f.model_dump(mode="json") for f in v.get("failures", [])]}
+
     @router.get("/runs/{run_id}", response_class=HTMLResponse)
     def show_run(request: Request, run_id: str, user: str = Depends(require_user)):
         view = svc(request).view(run_id)
