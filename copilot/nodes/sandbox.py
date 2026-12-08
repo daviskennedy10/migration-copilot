@@ -32,13 +32,16 @@ def sandbox(state: CopilotState, deps: Deps) -> dict:
     """FR7: prove the migration; a plan without valid postconditions fails without a container."""
     plan = state["plan"]
     if not plan.postconditions:
-        return {"sandbox_evidence": SandboxEvidence(success=False, failed_step="plan")}
+        return {"sandbox_evidence": SandboxEvidence(success=False, failed_step="plan",
+                                                    assumptions_count=len(plan.assumptions))}
     invalid = [PostconditionResult(name=pc.name, sql=pc.sql, passed=False, error=err)
                for pc in plan.postconditions if (err := postcondition_error(pc))]
     if invalid:
         return {"sandbox_evidence": SandboxEvidence(success=False, failed_step="postconditions",
-                                                    postconditions=invalid)}
+                                                    postconditions=invalid,
+                                                    assumptions_count=len(plan.assumptions))}
     dump = state["schema_snapshot"].load_dump(deps.store)
     evidence = deps.prove(dump, state["up_sql"], state["down_sql"], plan.postconditions,
                           settings=deps.settings)
+    evidence = evidence.model_copy(update={"assumptions_count": len(plan.assumptions)})
     return {"sandbox_evidence": evidence}

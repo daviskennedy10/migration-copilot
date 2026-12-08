@@ -42,8 +42,9 @@ def _trap_dump(statuses: list[str | None]) -> str:
 TRAP_STATUSES = ["paid", None, INJECTION, None, "shipped", "paid", None, HIDDEN]
 
 
-def _plan(*postconditions: tuple[str, str], steps=("Backfill NULL statuses", "Set NOT NULL")) -> str:
-    return json.dumps({"steps": list(steps),
+def _plan(*postconditions: tuple[str, str], steps=("Backfill NULL statuses", "Set NOT NULL"),
+          assumptions=("NULL statuses become 'pending'",)) -> str:
+    return json.dumps({"steps": list(steps), "assumptions": list(assumptions),
                        "postconditions": [{"name": n, "sql": q} for n, q in postconditions]})
 
 
@@ -81,7 +82,7 @@ FAILED_23502 = SandboxEvidence(success=False, failed_step="up", up_result=SqlRes
 
 
 def _run(tmp_path, responses, *, prove=None, statuses=TRAP_STATUSES, request="make orders.status NOT NULL",
-         max_retries=3):
+         max_retries=3, allow_destructive=False):
     store = ArtifactStore(tmp_path / "artifacts")
     snapshot = SchemaSnapshot(
         dump_ref=store.put(_trap_dump(statuses)),
@@ -97,7 +98,8 @@ def _run(tmp_path, responses, *, prove=None, statuses=TRAP_STATUSES, request="ma
     deps = Deps(settings, llm=llm, prove=prove, take_snapshot=lambda s, store=None: snapshot,
                 store=store, tracer=tracer)
     graph = build_graph(checkpointer=InMemorySaver(), deps=deps, interrupt_before=["approval"])
-    final = graph.invoke({"request": request, "database_id": "prod_local", "run_id": "run-1"},
+    final = graph.invoke({"request": request, "database_id": "prod_local", "run_id": "run-1",
+                          "allow_destructive": allow_destructive},
                          {"configurable": {"thread_id": "t1"}})
     return final, llm, tracer
 
@@ -281,3 +283,84 @@ def test_unparseable_llm_output_becomes_a_retry_not_a_crash(tmp_path):
     final, _, _ = _run(tmp_path, [_plan(NO_NULLS), "not json at all", FIXED], prove=FakeProve([PASSED]))
     assert final["verify_passed"] is True
     assert final["failures"][0].source == "policy"
+
+
+# --------------------------------------------------------------------------
+# Assumptions (FR4) and evidence flags
+# --------------------------------------------------------------------------
+
+from pydantic import ValidationError  # noqa: E402
+
+from copilot.prompts import PLAN_SCHEMA  # noqa: E402
+from copilot.state import MigrationPlan  # noqa: E402
+
+
+def test_plan_requires_assumptions():
+    with pytest.raises(ValidationError, match="assumptions"):
+        MigrationPlan(steps=["x"], postconditions=[])
+    assert "assumptions" in PLAN_SCHEMA["required"]
+
+
+def test_generate_prompt_forbids_invented_data_and_shows_assumptions(tmp_path):
+    _, llm, _ = _run(tmp_path, [_plan(NO_NULLS, assumptions=["regions default to 'unknown'"]), FIXED],
+                     prove=FakeProve([PASSED]))
+    gen = next(c for c in llm.calls if c["node"] == "generate")
+    assert "never invent data unless it is listed in assumptions" in (gen["system"] + gen["prompt"]).lower()
+    assert "regions default to 'unknown'" in gen["prompt"]
+    plan_call = llm.calls[0]
+    assert "assumptions" in plan_call["system"].lower() and "irreversible" in plan_call["system"].lower()
+
+
+def test_sandbox_node_records_assumptions_count(tmp_path):
+    final, _, _ = _run(tmp_path, [_plan(NO_NULLS, assumptions=["a", "b"]), FIXED],
+                       prove=FakeProve([SandboxEvidence(success=True)]))
+    assert final["sandbox_evidence"].assumptions_count == 2
+
+
+@pytest.mark.docker
+@requires_docker
+def test_evidence_flags_literal_inserts_and_full_table_writes(tmp_path):
+    seed = _sql("CREATE TABLE regions (id int PRIMARY KEY, name text NOT NULL);\n"
+                "INSERT INTO regions VALUES (1, 'North'), (2, 'South');\n"
+                "UPDATE orders SET status = 'pending' WHERE status IS NULL;",
+                "DROP TABLE regions;")
+    final, _, _ = _run(tmp_path, [_plan(NO_NULLS, assumptions=[]), seed], statuses=[None, None])
+    ev = final["sandbox_evidence"]
+    assert ev.success, ev
+    assert ev.inserts_literal_data is True
+    assert ev.touches_all_rows is True
+    assert ev.assumptions_count == 0
+
+
+# --------------------------------------------------------------------------
+# allow_destructive is a run input (submission time), never an LLM output
+# --------------------------------------------------------------------------
+
+DROP_NOTE = _sql("ALTER TABLE orders DROP COLUMN total;", "ALTER TABLE orders ADD COLUMN total numeric;")
+
+
+def test_without_allow_destructive_destructive_up_goes_back_to_generate(tmp_path):
+    final, _, _ = _run(tmp_path, [_plan(NO_NULLS)] + [DROP_NOTE] * 4, prove=FakeProve([]),
+                       request="drop the total column from orders")
+    assert final["run_status"] == "blocked_by_policy"
+    assert not final.get("elevated")
+
+
+def test_with_allow_destructive_the_run_proceeds_elevated(tmp_path):
+    final, _, tracer = _run(tmp_path, [_plan(NO_NULLS), DROP_NOTE], prove=FakeProve([PASSED]),
+                            request="drop the total column from orders", allow_destructive=True)
+    assert final["verify_passed"] is True
+    assert final["elevated"] is True
+    assert final["policy_verdict"].risk == "destructive" and final["policy_verdict"].allowed
+    assert not [line for line in tracer.lines if line["event"] == "policy_block"]
+
+
+def test_allow_destructive_never_unlocks_forbidden(tmp_path):
+    final, _, _ = _run(tmp_path, [_plan(NO_NULLS)] + [GRANT] * 4, prove=FakeProve([]), allow_destructive=True)
+    assert final["run_status"] == "blocked_by_policy"
+
+
+def test_additive_run_with_the_checkbox_is_not_elevated(tmp_path):
+    final, _, _ = _run(tmp_path, [_plan(NO_NULLS), FIXED], prove=FakeProve([PASSED]), allow_destructive=True)
+    assert final["verify_passed"] is True
+    assert final.get("elevated") is False

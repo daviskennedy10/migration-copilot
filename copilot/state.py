@@ -54,6 +54,9 @@ class MigrationPlan(BaseModel):
     """FR4: steps and postconditions, written before any SQL exists."""
 
     steps: list[str]
+    # Every value, default or data the plan chose that the request did not state,
+    # and every irreversible choice. Required: the approver sees them highlighted.
+    assumptions: list[str]
     postconditions: list[Postcondition]
 
 
@@ -99,6 +102,8 @@ class CopilotState(TypedDict, total=False):
     # Intake (FR1, FR2)
     run_id: str
     database_id: str
+    # Set by the human at submission time (form checkbox / CLI flag), never by the LLM.
+    allow_destructive: bool
     request: str
     clarifying_question: str | None
     # Introspect (FR3) + memory (FR15)
@@ -112,6 +117,9 @@ class CopilotState(TypedDict, total=False):
     policy_verdict: PolicyVerdict
     down_policy_verdict: PolicyVerdict
     policy_passed: bool
+    # True when allow_destructive let destructive up SQL through: approval then
+    # requires the typed phrase.
+    elevated: bool
     # Sandbox / Verify (FR7, FR8)
     sandbox_evidence: SandboxEvidence
     verify_passed: bool
@@ -123,6 +131,9 @@ class CopilotState(TypedDict, total=False):
     # Approval (FR9-FR12)
     sql_hash: str
     approval: ApprovalDecision
+    # reject_with_feedback rounds so far (capped) and the approvers' instructions.
+    human_rounds: int
+    human_feedback: list[str]
     # Apply / Record (FR13-FR15)
     apply_result: ApplyResult
     run_status: RunStatus

@@ -101,6 +101,11 @@ class SandboxEvidence(BaseModel):
     duration_s: float = 0.0
     # Rows affected per DML statement of the first up run (from psql command tags).
     dml_effects: list[DmlEffect] = Field(default_factory=list)
+    # Approver flags: an UPDATE/DELETE hit every row; the migration INSERTs literal
+    # VALUES (data the LLM wrote); how many assumptions the plan declared.
+    touches_all_rows: bool = False
+    inserts_literal_data: bool = False
+    assumptions_count: int = 0
 
     @property
     def full_table_writes(self) -> list[str]:
@@ -199,6 +204,23 @@ def dml_effects(up_sql: str, tags: list[str], counts_before: dict[str, int]) -> 
                                  affects_all_rows=command != "INSERT" and size > 0 and n >= size))
         counts[table] = size + n if command == "INSERT" else size - n if command == "DELETE" else size
     return effects
+
+
+def inserts_literal_data(sql: str) -> bool:
+    """True if any INSERT in the script takes its rows from a VALUES list."""
+    from pglast import parse_sql
+    from pglast.parser import ParseError
+
+    try:
+        parsed = parse_sql(sql)
+    except ParseError:
+        return False
+    for raw in parsed:
+        stmt = raw.stmt
+        if type(stmt).__name__ == "InsertStmt" and stmt.selectStmt is not None \
+                and getattr(stmt.selectStmt, "valuesLists", None):
+            return True
+    return False
 
 
 def _tar_one(name: str, content: str) -> bytes:
@@ -403,7 +425,7 @@ def prove_migration(
     destroyed on every path (context manager).
     """
     started = time.monotonic()
-    ev = SandboxEvidence(success=False)
+    ev = SandboxEvidence(success=False, inserts_literal_data=inserts_literal_data(up_sql))
     with Sandbox(settings, client) as sb:
         _run_steps(sb, ev, dump_sql, up_sql, down_sql, postconditions)
     ev.duration_s = round(time.monotonic() - started, 2)
@@ -426,6 +448,7 @@ def _run_steps(sb: Sandbox, ev: SandboxEvidence, dump_sql: str, up_sql: str,
         ev.failed_step = "up"
         return
     ev.dml_effects = dml_effects(up_sql, ev.up_result.command_tags, ev.row_counts_before)
+    ev.touches_all_rows = any(e.affects_all_rows for e in ev.dml_effects)
     ev.postconditions = sb.run_postconditions(postconditions)
     ev.row_counts_after = sb.row_counts()
     ev.row_count_diff = diff_counts(ev.row_counts_before, ev.row_counts_after)

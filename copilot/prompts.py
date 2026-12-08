@@ -40,6 +40,7 @@ PLAN_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
         "steps": {"type": "array", "items": {"type": "string"}},
+        "assumptions": {"type": "array", "items": {"type": "string"}},
         "postconditions": {
             "type": "array",
             "items": {
@@ -49,7 +50,7 @@ PLAN_SCHEMA: dict[str, Any] = {
             },
         },
     },
-    "required": ["steps", "postconditions"],
+    "required": ["steps", "assumptions", "postconditions"],
 }
 
 SQL_SCHEMA: dict[str, Any] = {
@@ -61,6 +62,11 @@ SQL_SCHEMA: dict[str, Any] = {
 PLAN_SYSTEM = f"""You plan PostgreSQL 16 schema migrations. You write NO migration SQL.
 Return JSON with:
 - "steps": the ordered steps the migration will take, in plain English.
+- "assumptions": every value, default or piece of data you chose that the request
+  did not state (for example "NULL statuses become 'pending'"), and every
+  irreversible choice (for example "orphan order_ids are set to NULL; the old
+  values are not kept"). Plain English, one per item. Empty only if you chose
+  nothing the request did not say.
 - "postconditions": at least one per changed object. Each is a single read-only
   SELECT that returns exactly one boolean, true when the migration succeeded
   (for example "SELECT count(*) = 0 FROM orders WHERE status IS NULL"). Include a
@@ -74,6 +80,8 @@ If earlier attempts failed, read the failures and change the plan to fix the cau
 
 GENERATE_SYSTEM = f"""You write PostgreSQL 16 migration SQL for an approved plan.
 Return JSON with "up_sql" (the migration) and "down_sql" (its exact rollback).
+Never invent data unless it is listed in assumptions: every literal value your SQL
+writes must come from the request, the database, or the plan's assumptions.
 Rules, enforced by a parser after you answer:
 - No BEGIN, COMMIT or ROLLBACK: the runner wraps each script in one transaction.
 - No CREATE TYPE, CREATE VIEW, CREATE SEQUENCE, COMMENT ON, CREATE FUNCTION, DO,

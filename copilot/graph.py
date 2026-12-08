@@ -64,7 +64,7 @@ def route_after_policy(state: CopilotState, max_retries: int | None = None) -> s
     up, down = state.get("policy_verdict"), state.get("down_policy_verdict")
     if up is None or down is None:
         return "record"
-    if not blocking_findings(up, down):
+    if not blocking_findings(up, down, bool(state.get("allow_destructive", False))):
         return "sandbox"
     budget = get_settings().max_retries if max_retries is None else max_retries
     return "generate" if state.get("retry_count", 0) <= budget else "record"

@@ -19,6 +19,6 @@ def plan(state: CopilotState, deps: Deps) -> dict:
     try:
         new_plan = MigrationPlan.model_validate_json(resp.text)
     except ValidationError:
-        new_plan = MigrationPlan(steps=[], postconditions=[])
+        new_plan = MigrationPlan(steps=[], assumptions=[], postconditions=[])
     return {"plan": new_plan,
             "tokens_used": state.get("tokens_used", 0) + resp.input_tokens + resp.output_tokens}

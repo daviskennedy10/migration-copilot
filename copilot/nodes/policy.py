@@ -6,8 +6,9 @@ budget with sandbox failures (FR8). When the budget is spent the run ends
 with a report and nothing is applied.
 
 Blocking findings:
-- forbidden in up or down;
-- destructive in up (destructive changes are not allowed at all);
+- forbidden in up or down (allow_destructive never changes this);
+- destructive in up, unless the human ticked allow_destructive at submission:
+  then the run continues marked elevated, and approval needs a typed phrase;
 Destructive statements in DOWN are allowed: the rollback of an additive change
 is a DROP (ADD COLUMN -> DROP COLUMN). The sandbox's schema comparison checks
 that down restores exactly the pre-migration schema, so a down that drops
@@ -29,10 +30,12 @@ def shadowed_functions(snapshot: SchemaSnapshot) -> frozenset[str]:
     return frozenset(f.name for f in snapshot.blind_spots.functions if f.shadows_allowlisted)
 
 
-def blocking_findings(up: PolicyVerdict | None, down: PolicyVerdict | None) -> list[tuple[str, int, str, str]]:
+def blocking_findings(up: PolicyVerdict | None, down: PolicyVerdict | None,
+                      allow_destructive: bool = False) -> list[tuple[str, int, str, str]]:
     """(script, statement_index, category, reason) for every finding that blocks the SQL."""
+    up_blocking = {"forbidden"} if allow_destructive else {"forbidden", "destructive"}
     out = []
-    for script, verdict, blocking in (("up", up, {"forbidden", "destructive"}), ("down", down, {"forbidden"})):
+    for script, verdict, blocking in (("up", up, up_blocking), ("down", down, {"forbidden"})):
         if verdict is None:
             out.append((script, -1, "forbidden", "no policy verdict (fail closed)"))
             continue
@@ -53,10 +56,12 @@ def policy(state: CopilotState, deps: Deps) -> dict:
     """FR6: check up and down SQL against the target's shadowed functions."""
     shadowed = shadowed_functions(state["schema_snapshot"])
     up_sql, down_sql = state.get("up_sql", ""), state.get("down_sql", "")
-    up = check(up_sql, shadowed_functions=shadowed)
+    allow_destructive = bool(state.get("allow_destructive", False))
+    up = check(up_sql, allow_destructive=allow_destructive, shadowed_functions=shadowed)
     down = check(down_sql, shadowed_functions=shadowed)
-    blocks = blocking_findings(up, down)
-    out: dict = {"policy_verdict": up, "down_policy_verdict": down, "policy_passed": not blocks}
+    blocks = blocking_findings(up, down, allow_destructive)
+    out: dict = {"policy_verdict": up, "down_policy_verdict": down, "policy_passed": not blocks,
+                 "elevated": not blocks and up.risk == "destructive"}
     if not blocks:
         return out
 
