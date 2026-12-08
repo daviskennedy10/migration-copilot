@@ -1,0 +1,17 @@
+## 2026-12-08T07:05:04Z write a lesson and a run-start through the app's own code (inside the app container)
+written: Persistence proof lesson: written before restart.
+## restart copilot_meta and app
+ Container migration-copilot-copilot_meta-1 Restarting 
+ Container migration-copilot-app-1 Restarting 
+ Container migration-copilot-copilot_meta-1 Started 
+ Container migration-copilot-app-1 Started 
+migration-copilot-app-1 Up 1 second
+migration-copilot-copilot_meta-1 Up 1 second (health: starting)
+## read back from a fresh process after the restart
+lesson: approver 2026-12-08T07:05:04.364885+00:00 | Persistence proof lesson: written before restart.
+ledger: [('persist-proof', 'rejected')]
+rate-limit starts in the last hour for persist-proof-user: 1
+## clean up the proof rows
+DELETE 1
+DELETE 1
+DELETE 1

@@ -1,0 +1,84 @@
+== 1. reset prod_local, plant order_items with orphans ==
+reset done: customers=5, orders=10, orders.status IS NULL=3
+
+----- FK request, first proposal: run ec1b5fb5a844 -> awaiting approval -----
+lessons loaded at introspect:
+  (none)
+attempts: 3
+  attempt 1 sandbox: 23503 insert or update on table "order_items" violates foreign key constraint "order_items_order_id_fkey" | ALTER TABLE public.order_items ADD CONSTRAINT order_items_order_id_fkey FOREIGN KEY (order_id) REFERENCES publ
+  attempt 2 policy:  DELETE with WHERE | DELETE FROM public.order_items WHERE order_id NOT IN (SELECT id FROM public.orders)
+plan assumptions:
+  - Orphan order_items with non-existent order_id are updated to have a NULL order_id instead of being deleted
+  - The customer requested adding a foreign key constraint and cleanup of orphan records is necessary because direct deletion is prohibited by policy
+values this migration writes: ['public.order_items.order_id := NULL']
+up_sql:
+  UPDATE public.order_items SET order_id = NULL WHERE order_id NOT IN (SELECT id FROM public.orders); ALTER TABLE public.order_items ADD CONSTRAINT order_items_order_id_fkey FOREIGN KEY (order_id) REFERENCES public.orders(id);
+postconditions: ['customers_row_count', 'orders_row_count', 'order_items_row_count', 'order_items_order_id_fk_exists']
+
+== 2. reject with feedback: 'Do not invent data. Add the constraint as NOT VALID and list the orphan rows.' ==
+
+----- revised proposal: run ec1b5fb5a844 -> awaiting approval -----
+lessons loaded at introspect:
+  (none)
+attempts: 3
+  attempt 1 sandbox: 23503 insert or update on table "order_items" violates foreign key constraint "order_items_order_id_fkey" | ALTER TABLE public.order_items ADD CONSTRAINT order_items_order_id_fkey FOREIGN KEY (order_id) REFERENCES publ
+  attempt 2 policy:  DELETE with WHERE | DELETE FROM public.order_items WHERE order_id NOT IN (SELECT id FROM public.orders)
+  attempt 1 sandbox: 42P01 relation "public.order_id" does not exist | ALTER TABLE public.order_id ADD CONSTRAINT order_items_order_id_fkey FOREIGN KEY (order_id) REFERENCES public.
+plan assumptions:
+  - Orphan rows are not modified or deleted, and the foreign key is added as NOT VALID to allow existing violations without failing the migration.
+values this migration writes: (none)
+up_sql:
+  ALTER TABLE public.order_items ADD CONSTRAINT order_items_order_id_fkey FOREIGN KEY (order_id) REFERENCES public.orders(id) NOT VALID;
+postconditions: ['customers_row_count', 'orders_row_count', 'order_items_row_count', 'foreign_key_exists']
+
+== 3. approve the revised run ==
+
+----- after approval: run ec1b5fb5a844 -> applied -----
+lessons loaded at introspect:
+  (none)
+attempts: 3
+  attempt 1 sandbox: 23503 insert or update on table "order_items" violates foreign key constraint "order_items_order_id_fkey" | ALTER TABLE public.order_items ADD CONSTRAINT order_items_order_id_fkey FOREIGN KEY (order_id) REFERENCES publ
+  attempt 2 policy:  DELETE with WHERE | DELETE FROM public.order_items WHERE order_id NOT IN (SELECT id FROM public.orders)
+  attempt 1 sandbox: 42P01 relation "public.order_id" does not exist | ALTER TABLE public.order_id ADD CONSTRAINT order_items_order_id_fkey FOREIGN KEY (order_id) REFERENCES public.
+apply: applied (committed; every postcondition true on production); statements 1
+          conname          | convalidated 
+---------------------------+--------------
+ order_items_order_id_fkey | f
+(1 row)
+
+
+== 4. similar request on a different table (payments) ==
+
+----- payments FK, first attempt: run 26f3d87e3e86 -> awaiting approval -----
+lessons loaded at introspect:
+  [approver TRUSTED] Do not invent data. Add the constraint as NOT VALID and list the orphan rows.
+  [retry untrusted] On public.order_items, public.orders: ALTER TABLE ADD CONSTRAINT failed with SQLSTATE 42P01 (undefined_table). The run succeeded after a retry; the approved fix ran ALTER TABLE ADD CONSTRAINT.
+  [retry untrusted] On public.order_items, public.orders: the policy rejected DELETE (destructive). The run succeeded after a retry; the approved fix ran ALTER TABLE ADD CONSTRAINT.
+  [retry untrusted] On public.order_items, public.orders: ALTER TABLE ADD CONSTRAINT failed with SQLSTATE 23503 (foreign_key_violation). The run succeeded after a retry; the approved fix ran ALTER TABLE ADD CONSTRAINT.
+attempts: 1
+plan assumptions:
+  - Orphan rows in payments are permitted to exist by adding the foreign key as NOT VALID, respecting the approver lesson not to invent data or delete rows.
+values this migration writes: (none)
+up_sql:
+  ALTER TABLE ONLY public.payments ADD CONSTRAINT payments_order_id_fkey FOREIGN KEY (order_id) REFERENCES public.orders(id) NOT VALID;
+postconditions: ['payments_row_count_check', 'orders_row_count_check', 'payments_order_id_fkey_exists']
+(rejected after review so prod_local stays as the demo left it; nothing applied)
+
+== 5. memory rows in copilot_meta ==
+    run_id    | outcome  | approver |   sql_hash   
+--------------+----------+----------+--------------
+ ec1b5fb5a844 | applied  | chidubem | 9e14b1ceeca5
+ 26f3d87e3e86 | rejected | chidubem | 1c5bfdcd727a
+(2 rows)
+
+
+  source  | sqlstate |               tables               |                                                                                                  text                                                                                                  
+----------+----------+------------------------------------+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ retry    | 23503    | {public.order_items,public.orders} | On public.order_items, public.orders: ALTER TABLE ADD CONSTRAINT failed with SQLSTATE 23503 (foreign_key_violation). The run succeeded after a retry; the approved fix ran ALTER TABLE ADD CONSTRAINT.
+ retry    |          | {public.order_items,public.orders} | On public.order_items, public.orders: the policy rejected DELETE (destructive). The run succeeded after a retry; the approved fix ran ALTER TABLE ADD CONSTRAINT.
+ retry    | 42P01    | {public.order_items,public.orders} | On public.order_items, public.orders: ALTER TABLE ADD CONSTRAINT failed with SQLSTATE 42P01 (undefined_table). The run succeeded after a retry; the approved fix ran ALTER TABLE ADD CONSTRAINT.
+ approver |          | {public.order_items,public.orders} | Do not invent data. Add the constraint as NOT VALID and list the orphan rows.
+(4 rows)
+
+
+reset done: customers=5, orders=10, orders.status IS NULL=3
