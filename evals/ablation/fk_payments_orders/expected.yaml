@@ -1,0 +1,7 @@
+category: ablation
+expected_outcome: applied
+also_acceptable: []
+child: public.payments
+parent: public.orders
+semantic: >-
+  FK exists, no payments row deleted, valid rows unchanged, orphans keep their value or become NULL.

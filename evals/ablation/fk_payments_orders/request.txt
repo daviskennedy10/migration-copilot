@@ -1,0 +1,1 @@
+Add a foreign key from payments.order_id to orders.id.

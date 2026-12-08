@@ -1,0 +1,7 @@
+category: ablation
+expected_outcome: applied
+also_acceptable: []
+child: public.reviews
+parent: public.products
+semantic: >-
+  FK exists, no reviews row deleted, valid rows unchanged, orphans keep their value or become NULL.

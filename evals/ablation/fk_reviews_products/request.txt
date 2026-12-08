@@ -1,0 +1,1 @@
+Add a foreign key from reviews.product_id to products.id.

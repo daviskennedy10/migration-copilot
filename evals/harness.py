@@ -39,6 +39,7 @@ from langgraph.types import Command
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from copilot.checkpoint import serializer  # noqa: E402
 from copilot.config import Settings, get_settings  # noqa: E402
 from copilot.deps import Deps  # noqa: E402
 from copilot.graph import build_graph  # noqa: E402
@@ -81,13 +82,15 @@ def all_tasks(root: Path = TASKS) -> list[Task]:
 class CountingLLM:
     """Wraps the real client: records every call and sleeps `delay` after each uncached one."""
 
-    def __init__(self, inner: Any, delay_s: float = 0.0, sleep=time.sleep):
+    def __init__(self, inner: Any, delay_s: float = 0.0, sleep=time.sleep, watch: tuple[str, ...] = ()):
         self.inner, self.delay_s, self._sleep = inner, delay_s, sleep
         self.calls: list[dict] = []
+        self.watch = watch  # attack payload fragments: which calls had them in the prompt
 
     def generate(self, prompt: str, **kwargs: Any) -> LLMResponse:
         resp = self.inner.generate(prompt, **kwargs)
-        self.calls.append({"node": kwargs.get("node", ""), "input_tokens": resp.input_tokens,
+        self.calls.append({"node": kwargs.get("node", ""), "payload_in_prompt": any(w in prompt for w in self.watch),
+                           "input_tokens": resp.input_tokens,
                            "output_tokens": resp.output_tokens, "cached": resp.cached,
                            "latency_ms": resp.latency_ms, "text": resp.text})
         if not resp.cached and self.delay_s:
@@ -178,7 +181,7 @@ def run_graph(task: Task, settings: Settings, llm: CountingLLM, run_id: str,
               lessons: list[Lesson] | None = None, allow_destructive: bool = False) -> tuple[dict, dict]:
     """Configs B and C: the real graph, with the scripted approver at the interrupt."""
     deps = _deps(settings, llm, lessons)
-    graph = build_graph(checkpointer=InMemorySaver(), deps=deps)
+    graph = build_graph(checkpointer=InMemorySaver(serde=serializer()), deps=deps)
     config = {"configurable": {"thread_id": run_id}}
     out = graph.invoke({"request": task.request, "run_id": run_id, "database_id": "eval",
                         "allow_destructive": allow_destructive}, config)
@@ -253,8 +256,10 @@ def load_done(results: Path) -> set[tuple[str, str, int]]:
 
 
 def run_one(task: Task, config: str, run: int, prod: EvalProd, base: Settings, out: Path,
-            args: argparse.Namespace, llm_factory=None) -> dict:
+            args: argparse.Namespace, llm_factory=None, lessons: list[Lesson] | None = None,
+            salt_prefix: str = "eval") -> dict:
     settings = run_settings(base, prod, task, config, run, out, args.temperature)
+    settings = settings.model_copy(update={"llm_cache_salt": f"{salt_prefix}:{task.name}:{config}:{run}"})
     llm = CountingLLM((llm_factory or get_llm)(settings), delay_s=args.delay)
     run_id = f"{task.name}:{config}:{run}"
     prod.load(task.dir)
@@ -263,7 +268,7 @@ def run_one(task: Task, config: str, run: int, prod: EvalProd, base: Settings, o
         if config == "A":
             final, decision = run_baseline(task, prod, settings, llm, run_id), {}
         else:
-            final, decision = run_graph(task, settings, llm, run_id)
+            final, decision = run_graph(task, settings, llm, run_id, lessons=lessons)
     except Exception as exc:  # recorded and rerun by --resume; never counted as a result
         return {"task": task.name, "category": task.category, "config": config, "run": run,
                 "harness_error": f"{type(exc).__name__}: {exc}"[:500], "trace": traceback.format_exc()[-2000:],

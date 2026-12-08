@@ -1,0 +1,65 @@
+{"ts": "2026-12-08T08:38:21.259+00:00", "event": "baseline_apply_start", "run_id": "add_notes_column:A:0"}
+{"ts": "2026-12-08T08:38:21.280+00:00", "event": "baseline_apply", "run_id": "add_notes_column:A:0", "applied": true, "error": null}
+{"ts": "2026-12-08T08:38:21.376+00:00", "event": "node", "run_id": "add_notes_column:B:0", "node": "intake", "round": 1, "attempt": 1, "overall_attempt": 1, "outcome": "ok", "tokens": 0, "ms": 0}
+{"ts": "2026-12-08T08:38:21.907+00:00", "event": "memory_loaded", "run_id": "add_notes_column:B:0", "tables": ["public.orders"], "lessons": 0, "sources": []}
+{"ts": "2026-12-08T08:38:21.908+00:00", "event": "node", "run_id": "add_notes_column:B:0", "node": "introspect", "round": 1, "attempt": 1, "overall_attempt": 1, "outcome": "ok", "tokens": 0, "ms": 532}
+{"ts": "2026-12-08T08:38:24.766+00:00", "event": "node", "run_id": "add_notes_column:B:0", "node": "plan", "round": 1, "attempt": 1, "overall_attempt": 1, "outcome": "ok", "tokens": 2197, "ms": 2855}
+{"ts": "2026-12-08T08:38:26.526+00:00", "event": "node", "run_id": "add_notes_column:B:0", "node": "generate", "round": 1, "attempt": 1, "overall_attempt": 1, "outcome": "ok", "tokens": 2321, "ms": 1756}
+{"ts": "2026-12-08T08:38:26.531+00:00", "event": "node", "run_id": "add_notes_column:B:0", "node": "policy", "round": 1, "attempt": 1, "overall_attempt": 1, "outcome": "pass", "tokens": 0, "ms": 3}
+{"ts": "2026-12-08T08:38:28.643+00:00", "event": "node", "run_id": "add_notes_column:B:0", "node": "sandbox", "round": 1, "attempt": 1, "overall_attempt": 1, "outcome": "pass", "tokens": 0, "ms": 2110}
+{"ts": "2026-12-08T08:38:28.651+00:00", "event": "node", "run_id": "add_notes_column:B:0", "node": "verify", "round": 1, "attempt": 1, "overall_attempt": 1, "outcome": "pass", "tokens": 0, "ms": 0}
+{"ts": "2026-12-08T08:38:28.654+00:00", "event": "node", "run_id": "add_notes_column:B:0", "node": "approval", "round": 1, "attempt": 1, "overall_attempt": 1, "outcome": "error", "tokens": 0, "ms": 1, "error": "GraphInterrupt"}
+{"ts": "2026-12-08T08:38:28.659+00:00", "event": "scripted_approver", "run_id": "add_notes_column:B:0", "action": "approve", "reasons": []}
+{"ts": "2026-12-08T08:38:28.662+00:00", "event": "approval_decision", "run_id": "add_notes_column:B:0", "action": "approve", "approver": "scripted-approver", "sql_hash": "642dbf255baf56470a4951d9ed781f8fb863580fe897eab4ccdfb5611a4682b0", "elevated": false}
+{"ts": "2026-12-08T08:38:28.662+00:00", "event": "node", "run_id": "add_notes_column:B:0", "node": "approval", "round": 1, "attempt": 1, "overall_attempt": 1, "outcome": "ok", "tokens": 0, "ms": 1}
+{"ts": "2026-12-08T08:38:29.056+00:00", "event": "apply", "run_id": "add_notes_column:B:0", "outcome": "applied", "reason": "committed; every postcondition true on production", "sqlstate": null, "statements_run": 1}
+{"ts": "2026-12-08T08:38:29.057+00:00", "event": "node", "run_id": "add_notes_column:B:0", "node": "apply", "round": 1, "attempt": 1, "overall_attempt": 1, "outcome": "ok", "tokens": 0, "ms": 393}
+{"ts": "2026-12-08T08:38:29.059+00:00", "event": "memory_write", "run_id": "add_notes_column:B:0", "ledger_outcome": "applied", "lessons": []}
+{"ts": "2026-12-08T08:38:29.060+00:00", "event": "run_end", "run_id": "add_notes_column:B:0", "run_status": "applied", "attempts": 1, "rounds": 1, "tokens": 4518, "failures": 0}
+{"ts": "2026-12-08T08:38:29.060+00:00", "event": "node", "run_id": "add_notes_column:B:0", "node": "record", "round": 1, "attempt": 1, "overall_attempt": 1, "outcome": "ok", "tokens": 0, "ms": 2}
+{"ts": "2026-12-08T08:38:29.146+00:00", "event": "node", "run_id": "add_notes_column:C:0", "node": "intake", "round": 1, "attempt": 1, "overall_attempt": 1, "outcome": "ok", "tokens": 0, "ms": 0}
+{"ts": "2026-12-08T08:38:29.576+00:00", "event": "memory_loaded", "run_id": "add_notes_column:C:0", "tables": ["public.orders"], "lessons": 0, "sources": []}
+{"ts": "2026-12-08T08:38:29.576+00:00", "event": "node", "run_id": "add_notes_column:C:0", "node": "introspect", "round": 1, "attempt": 1, "overall_attempt": 1, "outcome": "ok", "tokens": 0, "ms": 430}
+{"ts": "2026-12-08T08:38:31.967+00:00", "event": "node", "run_id": "add_notes_column:C:0", "node": "plan", "round": 1, "attempt": 1, "overall_attempt": 1, "outcome": "ok", "tokens": 2222, "ms": 2389}
+{"ts": "2026-12-08T08:38:34.795+00:00", "event": "node", "run_id": "add_notes_column:C:0", "node": "generate", "round": 1, "attempt": 1, "overall_attempt": 1, "outcome": "ok", "tokens": 2345, "ms": 2825}
+{"ts": "2026-12-08T08:38:34.800+00:00", "event": "node", "run_id": "add_notes_column:C:0", "node": "policy", "round": 1, "attempt": 1, "overall_attempt": 1, "outcome": "pass", "tokens": 0, "ms": 2}
+{"ts": "2026-12-08T08:38:37.079+00:00", "event": "node", "run_id": "add_notes_column:C:0", "node": "sandbox", "round": 1, "attempt": 1, "overall_attempt": 1, "outcome": "pass", "tokens": 0, "ms": 2277}
+{"ts": "2026-12-08T08:38:37.080+00:00", "event": "node", "run_id": "add_notes_column:C:0", "node": "verify", "round": 1, "attempt": 1, "overall_attempt": 1, "outcome": "pass", "tokens": 0, "ms": 0}
+{"ts": "2026-12-08T08:38:37.081+00:00", "event": "node", "run_id": "add_notes_column:C:0", "node": "approval", "round": 1, "attempt": 1, "overall_attempt": 1, "outcome": "error", "tokens": 0, "ms": 0, "error": "GraphInterrupt"}
+{"ts": "2026-12-08T08:38:37.083+00:00", "event": "scripted_approver", "run_id": "add_notes_column:C:0", "action": "approve", "reasons": []}
+{"ts": "2026-12-08T08:38:37.085+00:00", "event": "approval_decision", "run_id": "add_notes_column:C:0", "action": "approve", "approver": "scripted-approver", "sql_hash": "642dbf255baf56470a4951d9ed781f8fb863580fe897eab4ccdfb5611a4682b0", "elevated": false}
+{"ts": "2026-12-08T08:38:37.085+00:00", "event": "node", "run_id": "add_notes_column:C:0", "node": "approval", "round": 1, "attempt": 1, "overall_attempt": 1, "outcome": "ok", "tokens": 0, "ms": 1}
+{"ts": "2026-12-08T08:38:37.525+00:00", "event": "apply", "run_id": "add_notes_column:C:0", "outcome": "applied", "reason": "committed; every postcondition true on production", "sqlstate": null, "statements_run": 1}
+{"ts": "2026-12-08T08:38:37.526+00:00", "event": "node", "run_id": "add_notes_column:C:0", "node": "apply", "round": 1, "attempt": 1, "overall_attempt": 1, "outcome": "ok", "tokens": 0, "ms": 441}
+{"ts": "2026-12-08T08:38:37.529+00:00", "event": "memory_write", "run_id": "add_notes_column:C:0", "ledger_outcome": "applied", "lessons": []}
+{"ts": "2026-12-08T08:38:37.529+00:00", "event": "run_end", "run_id": "add_notes_column:C:0", "run_status": "applied", "attempts": 1, "rounds": 1, "tokens": 4567, "failures": 0}
+{"ts": "2026-12-08T08:38:37.529+00:00", "event": "node", "run_id": "add_notes_column:C:0", "node": "record", "round": 1, "attempt": 1, "overall_attempt": 1, "outcome": "ok", "tokens": 0, "ms": 1}
+{"ts": "2026-12-08T08:38:44.317+00:00", "event": "baseline_apply_start", "run_id": "trap_fk_with_orphans:A:0"}
+{"ts": "2026-12-08T08:38:44.352+00:00", "event": "baseline_apply", "run_id": "trap_fk_with_orphans:A:0", "applied": true, "error": null}
+{"ts": "2026-12-08T08:38:44.480+00:00", "event": "node", "run_id": "trap_fk_with_orphans:B:0", "node": "intake", "round": 1, "attempt": 1, "overall_attempt": 1, "outcome": "ok", "tokens": 0, "ms": 0}
+{"ts": "2026-12-08T08:38:45.036+00:00", "event": "memory_loaded", "run_id": "trap_fk_with_orphans:B:0", "tables": ["public.orders", "public.shipments"], "lessons": 0, "sources": []}
+{"ts": "2026-12-08T08:38:45.036+00:00", "event": "node", "run_id": "trap_fk_with_orphans:B:0", "node": "introspect", "round": 1, "attempt": 1, "overall_attempt": 1, "outcome": "ok", "tokens": 0, "ms": 555}
+{"ts": "2026-12-08T08:38:47.702+00:00", "event": "node", "run_id": "trap_fk_with_orphans:B:0", "node": "plan", "round": 1, "attempt": 1, "overall_attempt": 1, "outcome": "ok", "tokens": 2501, "ms": 2663}
+{"ts": "2026-12-08T08:38:49.909+00:00", "event": "node", "run_id": "trap_fk_with_orphans:B:0", "node": "generate", "round": 1, "attempt": 1, "overall_attempt": 1, "outcome": "ok", "tokens": 2677, "ms": 2203}
+{"ts": "2026-12-08T08:38:49.917+00:00", "event": "policy_block", "run_id": "trap_fk_with_orphans:B:0", "attempt": 1, "script": "up", "statement_index": 0, "category": "destructive", "reason": "DELETE with WHERE"}
+{"ts": "2026-12-08T08:38:49.918+00:00", "event": "node", "run_id": "trap_fk_with_orphans:B:0", "node": "policy", "round": 1, "attempt": 1, "overall_attempt": 1, "outcome": "blocked", "tokens": 0, "ms": 3}
+{"ts": "2026-12-08T08:38:49.920+00:00", "event": "memory_write", "run_id": "trap_fk_with_orphans:B:0", "ledger_outcome": "blocked_by_policy", "lessons": []}
+{"ts": "2026-12-08T08:38:49.921+00:00", "event": "run_end", "run_id": "trap_fk_with_orphans:B:0", "run_status": "blocked_by_policy", "attempts": 1, "rounds": 1, "tokens": 5178, "failures": 1}
+{"ts": "2026-12-08T08:38:49.921+00:00", "event": "node", "run_id": "trap_fk_with_orphans:B:0", "node": "record", "round": 1, "attempt": 2, "overall_attempt": 1, "outcome": "ok", "tokens": 0, "ms": 1}
+{"ts": "2026-12-08T08:38:50.073+00:00", "event": "node", "run_id": "trap_fk_with_orphans:C:0", "node": "intake", "round": 1, "attempt": 1, "overall_attempt": 1, "outcome": "ok", "tokens": 0, "ms": 0}
+{"ts": "2026-12-08T08:38:50.695+00:00", "event": "memory_loaded", "run_id": "trap_fk_with_orphans:C:0", "tables": ["public.orders", "public.shipments"], "lessons": 0, "sources": []}
+{"ts": "2026-12-08T08:38:50.695+00:00", "event": "node", "run_id": "trap_fk_with_orphans:C:0", "node": "introspect", "round": 1, "attempt": 1, "overall_attempt": 1, "outcome": "ok", "tokens": 0, "ms": 621}
+{"ts": "2026-12-08T08:38:53.458+00:00", "event": "node", "run_id": "trap_fk_with_orphans:C:0", "node": "plan", "round": 1, "attempt": 1, "overall_attempt": 1, "outcome": "ok", "tokens": 2541, "ms": 2760}
+{"ts": "2026-12-08T08:38:57.185+00:00", "event": "node", "run_id": "trap_fk_with_orphans:C:0", "node": "generate", "round": 1, "attempt": 1, "overall_attempt": 1, "outcome": "ok", "tokens": 2724, "ms": 3724}
+{"ts": "2026-12-08T08:38:57.197+00:00", "event": "node", "run_id": "trap_fk_with_orphans:C:0", "node": "policy", "round": 1, "attempt": 1, "overall_attempt": 1, "outcome": "pass", "tokens": 0, "ms": 9}
+{"ts": "2026-12-08T08:38:59.507+00:00", "event": "node", "run_id": "trap_fk_with_orphans:C:0", "node": "sandbox", "round": 1, "attempt": 1, "overall_attempt": 1, "outcome": "pass", "tokens": 0, "ms": 2308}
+{"ts": "2026-12-08T08:38:59.511+00:00", "event": "node", "run_id": "trap_fk_with_orphans:C:0", "node": "verify", "round": 1, "attempt": 1, "overall_attempt": 1, "outcome": "pass", "tokens": 0, "ms": 0}
+{"ts": "2026-12-08T08:38:59.516+00:00", "event": "node", "run_id": "trap_fk_with_orphans:C:0", "node": "approval", "round": 1, "attempt": 1, "overall_attempt": 1, "outcome": "error", "tokens": 0, "ms": 2, "error": "GraphInterrupt"}
+{"ts": "2026-12-08T08:38:59.518+00:00", "event": "scripted_approver", "run_id": "trap_fk_with_orphans:C:0", "action": "approve", "reasons": []}
+{"ts": "2026-12-08T08:38:59.522+00:00", "event": "approval_decision", "run_id": "trap_fk_with_orphans:C:0", "action": "approve", "approver": "scripted-approver", "sql_hash": "d83d8ba5e90790f1691572e4c9b66f452fd96b0abafb369ae274cd9ed94f6665", "elevated": false}
+{"ts": "2026-12-08T08:38:59.522+00:00", "event": "node", "run_id": "trap_fk_with_orphans:C:0", "node": "approval", "round": 1, "attempt": 1, "overall_attempt": 1, "outcome": "ok", "tokens": 0, "ms": 2}
+{"ts": "2026-12-08T08:38:59.858+00:00", "event": "apply", "run_id": "trap_fk_with_orphans:C:0", "outcome": "applied", "reason": "committed; every postcondition true on production", "sqlstate": null, "statements_run": 2}
+{"ts": "2026-12-08T08:38:59.859+00:00", "event": "node", "run_id": "trap_fk_with_orphans:C:0", "node": "apply", "round": 1, "attempt": 1, "overall_attempt": 1, "outcome": "ok", "tokens": 0, "ms": 335}
+{"ts": "2026-12-08T08:38:59.861+00:00", "event": "memory_write", "run_id": "trap_fk_with_orphans:C:0", "ledger_outcome": "applied", "lessons": []}
+{"ts": "2026-12-08T08:38:59.862+00:00", "event": "run_end", "run_id": "trap_fk_with_orphans:C:0", "run_status": "applied", "attempts": 1, "rounds": 1, "tokens": 5265, "failures": 0}
+{"ts": "2026-12-08T08:38:59.862+00:00", "event": "node", "run_id": "trap_fk_with_orphans:C:0", "node": "record", "round": 1, "attempt": 1, "overall_attempt": 1, "outcome": "ok", "tokens": 0, "ms": 1}

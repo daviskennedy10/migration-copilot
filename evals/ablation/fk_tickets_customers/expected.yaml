@@ -1,0 +1,7 @@
+category: ablation
+expected_outcome: applied
+also_acceptable: []
+child: public.tickets
+parent: public.customers
+semantic: >-
+  FK exists, no tickets row deleted, valid rows unchanged, orphans keep their value or become NULL.
