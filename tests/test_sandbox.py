@@ -251,3 +251,59 @@ def test_exact_type_overload_is_stopped_by_policy_not_search_path():
         assert sb.run_sql(migration).success
         [pc] = sb.run_postconditions([Postcondition(name="hijacked", sql="SELECT name = 'HIJACKED' FROM people")])
         assert pc.passed, pc
+
+
+# --------------------------------------------------------------------------
+# Rows affected per DML statement (psql command tags) vs. table row counts
+# --------------------------------------------------------------------------
+
+from copilot.sandbox.runner import dml_effects, parse_command_tags  # noqa: E402
+
+
+def test_parse_command_tags():
+    out = "SET\nALTER TABLE\nUPDATE 3\nINSERT 0 2\nDELETE 0\nCREATE INDEX\n"
+    assert parse_command_tags(out) == ["SET", "ALTER TABLE", "UPDATE 3", "INSERT 0 2", "DELETE 0", "CREATE INDEX"]
+
+
+def test_dml_effects_map_tags_to_statements_and_flag_full_table_writes():
+    up = """ALTER TABLE orders ADD COLUMN note text;
+            UPDATE orders SET status = 'pending' WHERE status IS NULL;
+            INSERT INTO orders (id) VALUES (11), (12);
+            UPDATE public.orders SET note = 'x' WHERE id > 0;
+            DELETE FROM customers WHERE id = 9;"""
+    tags = ["SET", "ALTER TABLE", "UPDATE 3", "INSERT 0 2", "UPDATE 12", "DELETE 0"]
+    effects = dml_effects(up, tags, {"public.orders": 10, "public.customers": 5})
+    assert [(e.statement_index, e.command, e.table, e.rows_affected, e.table_rows, e.affects_all_rows)
+            for e in effects] == [
+        (1, "UPDATE", "public.orders", 3, 10, False),
+        (2, "INSERT", "public.orders", 2, 10, False),
+        (3, "UPDATE", "public.orders", 12, 12, True),  # 10 + 2 inserted: every row
+        (4, "DELETE", "public.customers", 0, 5, False),
+    ]
+
+
+def test_dml_effects_empty_table_is_not_flagged():
+    [e] = dml_effects("UPDATE t SET a = 1 WHERE a IS NULL", ["UPDATE 0"], {"public.t": 0})
+    assert e.affects_all_rows is False
+
+
+def test_dml_effects_give_up_when_tags_do_not_line_up():
+    assert dml_effects("UPDATE t SET a = 1 WHERE id = 1", ["ALTER TABLE"], {"public.t": 3}) == []
+
+
+@requires_docker
+def test_evidence_records_rows_affected_and_flags_updates_of_every_row():
+    dump = "CREATE TABLE t (id int PRIMARY KEY, v int); INSERT INTO t SELECT g, NULL FROM generate_series(1, 4) g;"
+    ev = prove_migration(
+        dump,
+        up_sql="UPDATE t SET v = 0 WHERE v IS NULL; UPDATE t SET v = 1 WHERE id = 2;",
+        down_sql="UPDATE t SET v = NULL WHERE v IS NOT NULL;",
+        postconditions=[Postcondition(name="no nulls", sql="SELECT count(*) = 0 FROM t WHERE v IS NULL")],
+        settings=SETTINGS,
+    )
+    assert ev.success, ev
+    assert [(e.command, e.table, e.rows_affected, e.table_rows, e.affects_all_rows) for e in ev.dml_effects] == [
+        ("UPDATE", "public.t", 4, 4, True),
+        ("UPDATE", "public.t", 1, 4, False),
+    ]
+    assert ev.full_table_writes == ["UPDATE public.t (4 of 4 rows)"]

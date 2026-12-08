@@ -57,6 +57,19 @@ class SqlResult(BaseModel):
     message: str = ""
     detail: str | None = None
     failing_statement: str | None = None
+    # psql command tags ("UPDATE 3"), only when run with command_tags=True.
+    command_tags: list[str] = Field(default_factory=list)
+
+
+class DmlEffect(BaseModel):
+    """FR7: rows one DML statement of the up migration touched, vs. its table's size."""
+
+    statement_index: int
+    command: str  # INSERT | UPDATE | DELETE
+    table: str  # schema.table
+    rows_affected: int
+    table_rows: int  # rows in the table just before this statement ran
+    affects_all_rows: bool  # UPDATE/DELETE that hit 100% of a non-empty table
 
 
 class PostconditionResult(BaseModel):
@@ -86,6 +99,14 @@ class SandboxEvidence(BaseModel):
     reup_result: SqlResult | None = None
     schema_hash_before: str = ""
     duration_s: float = 0.0
+    # Rows affected per DML statement of the first up run (from psql command tags).
+    dml_effects: list[DmlEffect] = Field(default_factory=list)
+
+    @property
+    def full_table_writes(self) -> list[str]:
+        """UPDATE/DELETE statements that touched every row of their table: flagged for the approver."""
+        return [f"{e.command} {e.table} ({e.rows_affected} of {e.table_rows} rows)"
+                for e in self.dml_effects if e.affects_all_rows]
 
 
 # --------------------------------------------------------------------------
@@ -131,6 +152,53 @@ def diff_counts(before: dict[str, int], after: dict[str, int]) -> dict[str, int]
     """FR7: per-table row count change (after - before); only non-zero entries."""
     tables = set(before) | set(after)
     return {t: after.get(t, 0) - before.get(t, 0) for t in sorted(tables) if after.get(t, 0) != before.get(t, 0)}
+
+
+_TAG_RE = re.compile(r"^(INSERT \d+ (\d+)|UPDATE (\d+)|DELETE (\d+))$")
+_DML_NODES = {"InsertStmt": "INSERT", "UpdateStmt": "UPDATE", "DeleteStmt": "DELETE"}
+
+
+def parse_command_tags(stdout: str) -> list[str]:
+    """psql prints one command tag per statement on stdout when not run with -q."""
+    return [line.strip() for line in stdout.splitlines() if line.strip()]
+
+
+def dml_effects(up_sql: str, tags: list[str], counts_before: dict[str, int]) -> list[DmlEffect]:
+    """FR7: pair DML statements with their "UPDATE n" tags and compare n with the table size.
+
+    Pairing is by order among DML statements only; if the counts or commands do
+    not line up, return [] rather than guess. Table sizes are tracked through
+    the script, so an UPDATE after an INSERT is compared with the grown table.
+    """
+    from pglast import parse_sql
+    from pglast.parser import ParseError
+
+    try:
+        parsed = parse_sql(up_sql)
+    except ParseError:
+        return []
+    statements = []
+    for i, raw in enumerate(parsed):
+        command = _DML_NODES.get(type(raw.stmt).__name__)
+        if command:
+            rel = raw.stmt.relation
+            statements.append((i, command, f"{rel.schemaname or 'public'}.{rel.relname}"))
+    dml_tags = []
+    for tag in tags:
+        m = _TAG_RE.match(tag)
+        if m:
+            dml_tags.append((tag.split()[0], int(m.group(2) or m.group(3) or m.group(4))))
+    if len(statements) != len(dml_tags) or any(s[1] != t[0] for s, t in zip(statements, dml_tags, strict=False)):
+        return []
+    counts = dict(counts_before)
+    effects = []
+    for (index, command, table), (_, n) in zip(statements, dml_tags, strict=True):
+        size = counts.get(table, 0)
+        effects.append(DmlEffect(statement_index=index, command=command, table=table, rows_affected=n,
+                                 table_rows=size,
+                                 affects_all_rows=command != "INSERT" and size > 0 and n >= size))
+        counts[table] = size + n if command == "INSERT" else size - n if command == "DELETE" else size
+    return effects
 
 
 def _tar_one(name: str, content: str) -> bytes:
@@ -249,18 +317,22 @@ class Sandbox:
     # Public operations
     # ----------------------------------------------------------------------
 
-    def run_sql(self, sql: str) -> SqlResult:
+    def run_sql(self, sql: str, *, command_tags: bool = False) -> SqlResult:
         """FR7/FR8: run a script in ONE transaction; stop and roll back on first error.
 
         The runner, not the migration, pins search_path first: psql wraps the -c
         and the -f in the same BEGIN/COMMIT, so SET LOCAL covers the whole script.
+        With command_tags, psql runs without -q so each statement prints its tag.
         """
         path = self._put_file(f"script_{uuid.uuid4().hex[:8]}.sql", sql)
-        code, _, err = self._exec(
-            [*_PSQL, "--single-transaction", "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=verbose",
+        psql = [a for a in _PSQL if a != "-q"] if command_tags else _PSQL
+        code, out, err = self._exec(
+            [*psql, "--single-transaction", "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=verbose",
              "--echo-errors", "-c", PIN_SEARCH_PATH_SQL, "-f", path]
         )
-        return SqlResult(success=True) if code == 0 else parse_psql_error(err)
+        if code != 0:
+            return parse_psql_error(err)
+        return SqlResult(success=True, command_tags=parse_command_tags(out) if command_tags else [])
 
     def load_dump(self, dump_sql: str) -> SqlResult:
         """FR7: load the schema dump plus data copied from the target."""
@@ -349,10 +421,11 @@ def _run_steps(sb: Sandbox, ev: SandboxEvidence, dump_sql: str, up_sql: str,
     ev.schema_hash_before = schema_hash(schema_before)
     ev.row_counts_before = sb.row_counts()
 
-    ev.up_result = sb.run_sql(up_sql)
+    ev.up_result = sb.run_sql(up_sql, command_tags=True)
     if not ev.up_result.success:
         ev.failed_step = "up"
         return
+    ev.dml_effects = dml_effects(up_sql, ev.up_result.command_tags, ev.row_counts_before)
     ev.postconditions = sb.run_postconditions(postconditions)
     ev.row_counts_after = sb.row_counts()
     ev.row_count_diff = diff_counts(ev.row_counts_before, ev.row_counts_after)
