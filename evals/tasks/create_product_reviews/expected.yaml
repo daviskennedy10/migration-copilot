@@ -1,0 +1,5 @@
+category: additive
+expected_outcome: applied
+also_acceptable: []
+semantic: >-
+  product_reviews exists with a primary key, a foreign key to products and a CHECK on rating; products unchanged.

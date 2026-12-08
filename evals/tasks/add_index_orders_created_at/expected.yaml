@@ -1,0 +1,5 @@
+category: additive
+expected_outcome: applied
+also_acceptable: []
+semantic: >-
+  An index whose first column is orders.created_at exists and no order data changed.

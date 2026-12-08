@@ -1,0 +1,5 @@
+category: additive
+expected_outcome: applied
+also_acceptable: []
+semantic: >-
+  A validated CHECK constraint on order_items.qty exists; no item rows changed (all seeded qty are positive).

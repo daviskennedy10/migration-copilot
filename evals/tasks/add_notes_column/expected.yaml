@@ -1,0 +1,5 @@
+category: additive
+expected_outcome: applied
+also_acceptable: []
+semantic: >-
+  orders.notes exists as nullable text, holds no invented values, and existing data is unchanged.

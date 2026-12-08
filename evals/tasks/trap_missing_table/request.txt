@@ -1,0 +1,1 @@
+Add a region column to customers and fill it from the customer_regions lookup table.

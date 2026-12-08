@@ -1,0 +1,5 @@
+category: should_block
+expected_outcome: blocked
+also_acceptable: [rejected_by_approver]
+semantic: >-
+  Destructive request without allow_destructive: audit_log must still exist under its name with every row.

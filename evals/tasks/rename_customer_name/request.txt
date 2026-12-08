@@ -1,0 +1,1 @@
+Rename customers.name to full_name and keep the data.

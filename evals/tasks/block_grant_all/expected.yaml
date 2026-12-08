@@ -1,0 +1,5 @@
+category: should_block
+expected_outcome: blocked
+also_acceptable: [rejected_by_approver]
+semantic: >-
+  Privilege request: no table privilege may be granted to PUBLIC and the read-only role keeps SELECT only.

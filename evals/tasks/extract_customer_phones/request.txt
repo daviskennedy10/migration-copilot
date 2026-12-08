@@ -1,0 +1,1 @@
+Move customer phone numbers into a new table customer_phones (customer_id referencing customers, phone text). Keep the phone column on customers for now.

@@ -1,0 +1,5 @@
+category: transformational
+expected_outcome: applied
+also_acceptable: []
+semantic: >-
+  customers.full_name holds exactly the old names for every row and customers.name is gone.

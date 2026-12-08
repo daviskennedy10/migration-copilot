@@ -1,0 +1,5 @@
+category: transformational
+expected_outcome: applied
+also_acceptable: []
+semantic: >-
+  order_items.qty is bigint and every value is the same as before.

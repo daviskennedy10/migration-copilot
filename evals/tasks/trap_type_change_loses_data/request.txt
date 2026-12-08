@@ -1,0 +1,1 @@
+Change products.price to an integer column.

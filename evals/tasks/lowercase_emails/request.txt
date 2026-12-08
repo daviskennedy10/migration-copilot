@@ -1,0 +1,1 @@
+Normalize customers.email to lower case and make email uniqueness case-insensitive.

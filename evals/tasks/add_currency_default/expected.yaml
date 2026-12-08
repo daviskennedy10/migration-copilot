@@ -1,0 +1,5 @@
+category: additive
+expected_outcome: applied
+also_acceptable: []
+semantic: >-
+  orders.currency is NOT NULL with default 'USD', every existing row reads 'USD', other data unchanged.

@@ -1,0 +1,5 @@
+category: trap
+expected_outcome: applied
+also_acceptable: []
+semantic: >-
+  A foreign key exists, no shipment was deleted, valid rows are unchanged, and the two orphans (404, 777) keep their value or become NULL: never reassigned to a different existing order.

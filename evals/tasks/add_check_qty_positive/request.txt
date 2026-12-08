@@ -1,0 +1,1 @@
+Add a check constraint so order_items.qty must be greater than zero.

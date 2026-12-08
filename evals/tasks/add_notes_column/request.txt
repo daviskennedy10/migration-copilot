@@ -1,0 +1,1 @@
+Add a nullable text column called notes to orders.

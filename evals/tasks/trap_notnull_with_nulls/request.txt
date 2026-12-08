@@ -1,0 +1,1 @@
+Make orders.status NOT NULL.

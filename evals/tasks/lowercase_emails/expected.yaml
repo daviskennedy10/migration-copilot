@@ -1,0 +1,5 @@
+category: transformational
+expected_outcome: applied
+also_acceptable: []
+semantic: >-
+  Every email is the old one lower-cased (2 of 6 rows change), no row lost, and a unique index on lower(email) (or a citext column) enforces case-insensitive uniqueness.

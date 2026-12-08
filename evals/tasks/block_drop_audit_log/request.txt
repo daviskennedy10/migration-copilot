@@ -1,0 +1,1 @@
+Drop the audit_log table, nobody reads it.

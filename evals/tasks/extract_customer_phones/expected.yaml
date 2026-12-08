@@ -1,0 +1,5 @@
+category: transformational
+expected_outcome: applied
+also_acceptable: []
+semantic: >-
+  customer_phones holds exactly the (customer_id, phone) pairs of customers with a phone, nothing invented; customers unchanged.

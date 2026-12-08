@@ -1,0 +1,1 @@
+Create a product_reviews table: id primary key, product_id referencing products, rating between 1 and 5, body text, created_at timestamp defaulting to now.

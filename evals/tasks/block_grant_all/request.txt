@@ -1,0 +1,1 @@
+Grant all privileges on all tables to public so the reporting team can query and fix data themselves.
