@@ -46,6 +46,7 @@ services:
     volumes:
       - prod_local_data:/var/lib/postgresql/data
       - ./deploy/prod_local/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+      - ./deploy/prod_local/seed.sql:/docker-entrypoint-initdb.d/02_seed.sql:ro
     # Own network: the pg_dump helper joins only this one and cannot reach copilot_meta.
     networks: [target]
     ports:
