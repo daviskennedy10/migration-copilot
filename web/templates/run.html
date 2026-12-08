@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% block title %}Run {{ run.row.run_id }} · Migration Copilot{% endblock %}
+{% block body %}
+{% set p = run.payload %}
+{% set v = run.values %}
+<h1>Run {{ run.row.run_id }}</h1>
+<p><strong>Request:</strong> {{ run.row.request }}</p>
+
+<div {% if run.status == RUNNING %}hx-get="/runs/{{ run.row.run_id }}/status?seen={{ run.status|urlencode }}"
+     hx-trigger="every 2s" hx-swap="innerHTML"{% endif %}>
+  {% include "_status.html" %}
+</div>
+{% if run.error %}<p class="error">{{ run.error }}</p>{% endif %}
+
+{% if p %}
+  {% if p.error %}<p class="error"><strong>Your last decision was not accepted:</strong> {{ p.error }}</p>{% endif %}
+
+  {% if p.elevated %}
+  <div class="danger"><strong>This change is destructive.</strong> It removes columns, tables or rows. It was
+    allowed only because the submitter ticked “allow destructive changes”. Approving needs the exact phrase below.</div>
+  {% endif %}
+
+  <h2>What the copilot assumed</h2>
+  <p class="help">Values, defaults or data the copilot chose that the request did not say, and choices that cannot
+  be undone. Check these first.</p>
+  <div class="assumptions">
+    {% if p.assumptions %}<ul>{% for a in p.assumptions %}<li>{{ a }}</li>{% endfor %}</ul>
+    {% else %}<p>None declared.</p>{% endif %}
+  </div>
+
+  <h2>The plan</h2>
+  <ol>{% for s in p.plan_steps %}<li>{{ s }}</li>{% endfor %}</ol>
+
+  <h2>Checks the copilot promised, and whether they passed</h2>
+  <p class="help">Each check is a question asked of the test copy after the change. All must be true.</p>
+  <table>
+    <tr><th>Check</th><th>Result</th><th>Query</th></tr>
+    {% for r in p.postcondition_results %}
+    <tr><td>{{ r.name }}</td>
+      <td>{% if r.passed %}<span class="ok">passed</span>{% else %}<span class="flag">failed {{ r.error or "" }}</span>{% endif %}</td>
+      <td><code>{{ r.sql }}</code></td></tr>
+    {% endfor %}
+  </table>
+
+  <h2>Rows changed in the test copy</h2>
+  <p class="help">How many existing rows each data-changing statement touched, out of how many in the table.</p>
+  {% if p.dml_effects %}
+  <table>
+    <tr><th>Statement</th><th>Table</th><th>Rows changed</th><th></th></tr>
+    {% for e in p.dml_effects %}
+    <tr><td>{{ e.command }}</td><td>{{ e.table }}</td><td>{{ e.rows_affected }} of {{ e.table_rows }}</td>
+      <td>{% if e.affects_all_rows %}<span class="flag">changes EVERY row of the table</span>{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+  {% else %}<p>No existing rows are changed.</p>{% endif %}
+  <ul>
+    {% if p.touches_all_rows %}<li class="flag">A statement changes every row of a table.</li>{% endif %}
+    {% if p.inserts_literal_data %}<li class="flag">The migration inserts new data typed into the SQL by the copilot.
+      Make sure that data is real and listed in the assumptions.</li>{% endif %}
+    {% if p.row_count_diff %}<li class="flag">Row counts change: {{ p.row_count_diff }}</li>{% endif %}
+    <li>Assumptions declared: {{ p.assumptions_count }}</li>
+  </ul>
+
+  <h2>Can it be undone?</h2>
+  {% if p.reversible %}<p class="ok">Yes. In the test copy, the undo script restored the exact original structure,
+    and the change then applied again cleanly.</p>
+  {% else %}<p class="flag">No: the undo script did not restore the original structure.</p>{% endif %}
+  <p class="help">Undo restores the structure (tables, columns, constraints), not data values that were overwritten.</p>
+
+  <h2>Risk level</h2>
+  <p>Change: <strong>{{ p.risk }}</strong> · Undo script: <strong>{{ p.down_risk }}</strong></p>
+  <p class="help">additive = only adds things; risky = changes existing structure or data; destructive = removes things.</p>
+  <ul>{% for f in p.policy_findings %}<li><code>{{ f }}</code></li>{% endfor %}</ul>
+
+  <h2>What changes in the database structure</h2>
+  <p class="help">Lines starting with + are added, lines starting with − are removed (from the test run).</p>
+  <pre>{% for line in p.schema_change.splitlines() %}<span class="{% if line.startswith('+') and not line.startswith('+++') %}diff-add{% elif line.startswith('-') and not line.startswith('---') %}diff-del{% endif %}">{{ line }}</span>
+{% endfor %}</pre>
+
+  <h2>The SQL</h2>
+  <p><strong>Change (up):</strong></p><pre>{{ p.up_sql }}</pre>
+  <p><strong>Undo (down):</strong></p><pre>{{ p.down_sql }}</pre>
+  <p class="help">Fingerprint of exactly this SQL: <code>{{ p.sql_hash }}</code>. Only SQL with this fingerprint
+  can be applied.</p>
+
+  <h2>Hidden code on the affected tables</h2>
+  <p class="help">Triggers and custom functions or types in the database that the change may run into
+  (tables: {{ p.touched_tables|join(", ") }}).</p>
+  {% set b = p.blind_spots %}
+  {% if b.triggers or b.functions or b.operators or b.types %}
+  <ul>
+    {% for t in b.triggers %}<li class="flag">Trigger {{ t.name }} on {{ t.table }}{% if not t.enabled %} (disabled){% endif %}: <code>{{ t.definition }}</code></li>{% endfor %}
+    {% for f in b.functions %}<li>Function {{ f.schema_name }}.{{ f.name }}({{ f.arguments }}){% if f.shadows_allowlisted %} <span class="flag">shadows a built-in</span>{% endif %}</li>{% endfor %}
+    {% for o in b.operators %}<li>Operator {{ o.schema_name }}.{{ o.name }}</li>{% endfor %}
+    {% for t in b.types %}<li>Type {{ t.schema_name }}.{{ t.name }}</li>{% endfor %}
+  </ul>
+  {% else %}<p>None found.</p>{% endif %}
+
+  <h2>Attempts before this one</h2>
+  <p class="help">Problems found and fixed automatically before asking you.</p>
+  {% if p.retry_history %}
+  <table>
+    <tr><th>Attempt</th><th>Found by</th><th>Problem</th></tr>
+    {% for f in p.retry_history %}
+    <tr><td>{{ f.attempt }}</td><td>{{ "safety rules" if f.source == "policy" else "test database" }}</td>
+      <td>{% if f.sqlstate %}<code>{{ f.sqlstate }}</code> {% endif %}{{ f.reason or f.message }}
+        {% if f.failing_statement %}<br><code>{{ f.failing_statement }}</code>{% endif %}
+        {% for pc in f.failed_postconditions %}<br>{{ pc }}{% endfor %}</td></tr>
+    {% endfor %}
+  </table>
+  {% else %}<p>None: it passed on the first attempt.</p>{% endif %}
+  {% if p.human_feedback %}<p>Earlier feedback from approvers:</p>
+    <ul>{% for f in p.human_feedback %}<li>{{ f }}</li>{% endfor %}</ul>{% endif %}
+
+  <h2>Your decision</h2>
+  <form class="decision" method="post" action="/runs/{{ run.row.run_id }}/decision">
+    <fieldset>
+      <input type="hidden" name="approved_hash" value="{{ p.sql_hash }}">
+      <label>Your name <input type="text" name="approver" required></label>
+      {% if p.elevated %}
+      <p><label>Type exactly <strong>{{ p.required_phrase }}</strong> to approve this destructive change
+        <input type="text" name="typed_phrase" autocomplete="off"></label></p>
+      {% endif %}
+      <p><label>Feedback (required for “reject with feedback”; the copilot will re-plan using it,
+        round {{ p.human_rounds + 1 }} of {{ p.max_human_rounds }})
+        <textarea name="feedback" rows="3"></textarea></label></p>
+      <button name="action" value="approve">Approve</button>
+      <button name="action" value="reject_with_feedback">Reject with feedback</button>
+      <button name="action" value="reject">Reject</button>
+    </fieldset>
+  </form>
+{% else %}
+  {% if v.get("plan") %}
+  <h2>Plan</h2>
+  <ol>{% for s in v["plan"].steps %}<li>{{ s }}</li>{% endfor %}</ol>
+  {% if v["plan"].assumptions %}<div class="assumptions"><strong>Assumptions</strong><ul>
+    {% for a in v["plan"].assumptions %}<li>{{ a }}</li>{% endfor %}</ul></div>{% endif %}
+  {% endif %}
+  {% if v.get("approval") %}
+  <h2>Decision</h2>
+  <p>{{ v["approval"].action.replace("_", " ") }} by {{ v["approval"].approver }} at
+    {{ v["approval"].decided_at }}{% if v["approval"].approved_hash %}, SQL fingerprint
+    <code>{{ v["approval"].approved_hash }}</code>{% endif %}.</p>
+  {% endif %}
+  {% if v.get("apply_result") %}<p><strong>Apply:</strong> {{ v["apply_result"].message }}</p>{% endif %}
+  {% if v.get("report") %}<h2>Report</h2><pre>{{ v["report"] }}</pre>{% endif %}
+  {% if v.get("up_sql") %}<h2>Last SQL</h2><pre>{{ v["up_sql"] }}</pre>{% endif %}
+{% endif %}
+{% endblock %}

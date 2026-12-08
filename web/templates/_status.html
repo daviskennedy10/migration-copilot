@@ -1,0 +1,6 @@
+<p><span class="status status-{{ run.status.split(' (')[0].replace(' ', '-') }}">{{ run.status }}</span>
+{% if run.status == RUNNING %}
+  Working… attempt {{ (run.values.get("retry_count", 0) or 0) + 1 }}
+  {% if run.values.get("failures") %}; {{ run.values["failures"]|length }} problem(s) found and being fixed so far{% endif %}.
+  This page refreshes by itself.
+{% endif %}</p>

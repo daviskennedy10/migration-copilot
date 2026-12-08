@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Migration Copilot{% endblock %}</title>
+  <script src="https://unpkg.com/htmx.org@2.0.4" crossorigin="anonymous"></script>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; max-width: 980px; margin: 0 auto; padding: 1rem 1.5rem 4rem; color: #1d1d1f; }
+    h1 { font-size: 1.5rem; } h2 { font-size: 1.15rem; margin-top: 2rem; border-bottom: 1px solid #ddd; padding-bottom: .25rem; }
+    .help { color: #555; font-size: .92rem; margin: .1rem 0 .6rem; }
+    pre { background: #f6f6f6; padding: .75rem; overflow-x: auto; font-size: .85rem; border-radius: 4px; white-space: pre-wrap; }
+    table { border-collapse: collapse; width: 100%; } td, th { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid #eee; vertical-align: top; }
+    .status { display: inline-block; padding: .1rem .5rem; border-radius: 3px; font-size: .85rem; background: #eee; }
+    .status-awaiting-approval { background: #fff3c4; } .status-failed, .status-rejected { background: #fde2e2; }
+    .status-running { background: #e3efff; } .status-applied { background: #ddf5e3; }
+    .assumptions { background: #fff8d6; border: 2px solid #e6c200; padding: .75rem 1rem; border-radius: 6px; }
+    .flag { color: #b00020; font-weight: 600; } .ok { color: #13723a; font-weight: 600; }
+    .danger { background: #fde2e2; border: 2px solid #b00020; padding: .75rem 1rem; border-radius: 6px; }
+    .diff-add { color: #13723a; } .diff-del { color: #b00020; }
+    .error { background: #fde2e2; padding: .5rem .75rem; border-radius: 4px; }
+    form.decision fieldset { border: 1px solid #ccc; border-radius: 6px; padding: 1rem; }
+    input[type=text], textarea { width: 100%; box-sizing: border-box; font: inherit; padding: .4rem; }
+    button { font: inherit; padding: .45rem 1rem; margin-right: .5rem; cursor: pointer; }
+    code { background: #f2f2f2; padding: 0 .2rem; }
+  </style>
+</head>
+<body>
+  <p><a href="/runs">All runs</a></p>
+  {% block body %}{% endblock %}
+</body>
+</html>

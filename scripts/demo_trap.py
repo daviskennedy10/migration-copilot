@@ -136,7 +136,7 @@ def _print_update(node: str, out: dict, state: dict) -> None:
         print(_indent(out["report"], 2))
 
 
-def run_trap(name: str, settings: Settings) -> dict:
+def run_trap(name: str, settings: Settings, allow_destructive: bool = False) -> dict:
     trap = TRAPS[name]
     print(f"\n######## trap: {name} ########\nrequest: {trap['request']}")
     _superuser_psql(trap["teardown"])
@@ -146,7 +146,8 @@ def run_trap(name: str, settings: Settings) -> dict:
         graph = build_graph(checkpointer=InMemorySaver(), deps=deps, interrupt_before=["approval"])
         state: dict = {}
         config = {"configurable": {"thread_id": uuid.uuid4().hex}}
-        for chunk in graph.stream({"request": trap["request"], "database_id": "prod_local"}, config,
+        for chunk in graph.stream({"request": trap["request"], "database_id": "prod_local",
+                                   "allow_destructive": allow_destructive}, config,
                                   stream_mode="updates"):
             for node, out in chunk.items():
                 if not isinstance(out, dict):
@@ -174,6 +175,8 @@ def main(argv: list[str] | None = None, *, settings: Settings | None = None) -> 
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--trap", choices=[*TRAPS, "all"], default="notnull")
     ap.add_argument("--no-cache", action="store_true", help="bypass the LLM disk cache")
+    ap.add_argument("--allow-destructive", action="store_true",
+                    help="the human's submission-time permission for destructive up SQL (run becomes elevated)")
     args = ap.parse_args(argv)
 
     settings = _host_reachable_settings(settings or get_settings())
@@ -185,7 +188,7 @@ def main(argv: list[str] | None = None, *, settings: Settings | None = None) -> 
         print(f"config error: {exc}")
         return 2
     names = list(TRAPS) if args.trap == "all" else [args.trap]
-    results = {name: run_trap(name, settings) for name in names}
+    results = {name: run_trap(name, settings, args.allow_destructive) for name in names}
     print("\n######## summary ########")
     for name, st in results.items():
         print(f"  {name:<8} status={st.get('run_status')} failures={len(st.get('failures', []))}"
