@@ -1,0 +1,74 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ Image migration-copilot-app Built 
+    app is up: http://127.0.0.1:8000/healthz
+
+NOTICE:  drop cascades to 2 other objects
+DETAIL:  drop cascades to table customers
+drop cascades to table orders
+reset done: customers=5, orders=10, orders.status IS NULL=3
+ orphan_rows 
+-------------
+           2
+(1 row)
+
+
+    run page: http://127.0.0.1:8000/runs/d2296ab72109   (open it in the browser now)
+
+    status: awaiting approval  ->  show the approval page in the browser
+
+    app restarted; container started at 2026-12-08T06:43:53.192241632Z
+
+    status after restart: awaiting approval
+    http://127.0.0.1:8000/runs/d2296ab72109
+
+    status: applied
+
+             Table "public.order_items"
+  Column  |  Type   | Collation | Nullable | Default 
+----------+---------+-----------+----------+---------
+ id       | bigint  |           | not null | 
+ order_id | bigint  |           |          | 
+ sku      | text    |           | not null | 
+ qty      | integer |           | not null | 
+Indexes:
+    "order_items_pkey" PRIMARY KEY, btree (id)
+Foreign-key constraints:
+    "order_items_order_id_fkey" FOREIGN KEY (order_id) REFERENCES orders(id)
+
+ id | order_id | sku 
+----+----------+-----
+  1 |        1 | A-1
+  2 |        2 | B-7
+  3 |        3 | A-1
+  4 |        3 | C-3
+  5 |        4 | B-7
+  6 |        5 | A-1
+  7 |        6 | C-3
+  8 |          | A-1
+  9 |          | B-7
+(9 rows)
+
+
+NOTICE:  drop cascades to 3 other objects
+DETAIL:  drop cascades to table customers
+drop cascades to table orders
+drop cascades to table order_items
+reset done: customers=5, orders=10, orders.status IS NULL=3

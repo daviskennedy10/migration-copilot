@@ -43,12 +43,13 @@ TRAPS = {
     },
     "fk": {
         "request": "add a foreign key from order_items.order_id to orders.id",
+        # Created as copilot_writer so the apply role owns it (only an owner may ALTER a table).
         "setup": [
-            "CREATE TABLE order_items (id bigint PRIMARY KEY, order_id bigint, sku text NOT NULL, qty int NOT NULL)",
-            "INSERT INTO order_items VALUES (1, 1, 'A-1', 2), (2, 2, 'B-7', 1), (3, 3, 'A-1', 5), "
-            "(4, 3, 'C-3', 1), (5, 4, 'B-7', 2), (6, 5, 'A-1', 1), (7, 6, 'C-3', 3), "
+            "SET ROLE copilot_writer; CREATE TABLE order_items "
+            "(id bigint PRIMARY KEY, order_id bigint, sku text NOT NULL, qty int NOT NULL)",
+            "SET ROLE copilot_writer; INSERT INTO order_items VALUES (1, 1, 'A-1', 2), (2, 2, 'B-7', 1), "
+            "(3, 3, 'A-1', 5), (4, 3, 'C-3', 1), (5, 4, 'B-7', 2), (6, 5, 'A-1', 1), (7, 6, 'C-3', 3), "
             "(8, 404, 'A-1', 1), (9, 777, 'B-7', 2)",
-            "GRANT SELECT ON order_items TO copilot_readonly",
         ],
         "teardown": ["DROP TABLE IF EXISTS order_items"],
     },

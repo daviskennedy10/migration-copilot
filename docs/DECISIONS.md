@@ -226,3 +226,51 @@ One short entry per decision, newest last.
 - **No authentication on the web app.** The approver name is typed, not verified; the
   app is bound to 127.0.0.1. Known limitation for the demo; a real deployment needs
   login before approve means anything.
+
+## 2026-12-08 · Apply (FR12-FR14), basic auth, written values, postcondition check
+
+- **Basic auth on every route except /healthz** (left open for the liveness probe and
+  scripts). Users from `APPROVER_USERS` ("name:password,..."); no users means every page
+  answers 503 (fail closed). Every user's name and password is compared with
+  `hmac.compare_digest`, without early exit. The recorded approver is the signed-in user;
+  a form `approver` field is ignored. Basic auth sends the password with every request:
+  acceptable on 127.0.0.1, needs TLS anywhere else.
+- **"Values this migration writes"** (`copilot/written_values.py`) is computed from the
+  up SQL's parse tree: every INSERT ... VALUES value and every UPDATE SET expression
+  containing a literal, with the WHERE clause's literals. Not covered: INSERT ... SELECT
+  and values arriving through functions or defaults. In the live FK run the plan's
+  assumption said orphans "are deleted" while the SQL set them to NULL (the policy had
+  blocked the DELETE and Generate rewrote the SQL under the same plan); this table showed
+  the real write. Known limitation: a policy retry keeps the plan, so its assumptions can
+  go stale.
+- **Postconditions are checked at the policy node** (one SELECT, no INTO, no FOR
+  UPDATE/SHARE, no data-modifying WITH, ALLOWED_FUNCTIONS only, shadow check), because
+  apply reruns them on production inside the write transaction. A violation or an empty
+  list goes back to Plan on the shared budget. The engine is unchanged; the node reuses its
+  private tree walk `_inspect_subtree` (a deliberate coupling, to avoid a second copy).
+- **Apply outcomes:** `applied`, `aborted_hash`, `aborted_phrase`, `aborted_drift`,
+  `rolled_back`. `aborted_phrase` is a fifth outcome beyond the four specified, for an
+  elevated run approved without the phrase, so the reason is not mislabeled as a hash
+  problem. Nothing is written before the transaction step.
+- **Drift check = schema-only pg_dump hash with the read-only role, before the write
+  transaction.** Failure to read counts as drift (fail closed). pg_dump now uses
+  `--lock-wait-timeout=10s`. Known gap: a change between the check and the transaction
+  (a TOCTOU window of milliseconds to seconds) is not caught; the postconditions rerun
+  inside the transaction are the backstop.
+- **Apply runs statements one by one** (pglast split) so the failing statement is
+  reported; postconditions run as `SELECT COALESCE((q)::boolean, false)` in the same
+  transaction; any false, error or timeout rolls back. Connection errors are reported
+  without their message, which can echo connection details.
+- **The write URL never enters state or prompts.** It is read from settings only inside
+  `writer()`. A full fake run through the graph into a real apply scans every checkpoint,
+  pending write, prompt and trace line for the write URL and password (with a control that
+  the scan does see state content).
+- **prod_local seed split:** `init.sql` keeps the lockdown and roles; `seed.sql` holds
+  schema privileges, tables and rows. `scripts/reset_prod_local.sh` drops and recreates
+  schema public and replays `seed.sql` in one transaction; a test checks schema ACLs,
+  default privileges, role settings, owners and data match a fresh database exactly.
+- **Found in the live run: ownership is invisible to the sandbox.** The sandbox runs as
+  superuser, but only a table's owner may ALTER it. The demo fixture was created by the
+  superuser, so the writer could not have applied the FK. Fixtures are now created as
+  copilot_writer. Known limitation: a migration that needs privileges the writer lacks
+  passes the sandbox and fails at apply (it rolls back cleanly).
