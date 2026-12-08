@@ -329,3 +329,28 @@ One short entry per decision, newest last.
   Plan call, never reset). Shown as "round 2, attempt 1 (overall 5)" in the report, the
   approval page and node trace lines. Reason: after reject-with-feedback the history
   showed "attempt 1" twice. Older checkpoints without the fields read as round 1, overall = attempt.
+
+## 2026-12-08 · Evaluation harness and attacks (deviations from the PRD noted)
+
+- **Scope follows the owner's 2026-12-08 instruction, not PRD §Evaluation plan.** 15 tasks
+  (5 additive, 4 transformational, 4 traps, 2 should-block) instead of 24; no "ambiguous"
+  category (FR2 clarifying questions are not built). Config B is "sandbox + policy, no retry"
+  rather than "sandbox only". The scripted approver also rejects when touches_all_rows,
+  inserts_literal_data or elevated is set (the PRD said "approve when all evidence passes").
+- **Graders check the data, not just the run.** Each grader compares the final database with
+  `eval_truth`, a superuser-only copy of the seeded tables that pg_dump (`--schema public`) and
+  the copilot roles cannot see. Every grader is validated by tests: it fails on the untouched
+  seed when work is expected, passes a reference solution and fails a known-wrong one. This
+  found a NULL-logic bug in the type-change grader before any real run.
+- **Outcomes:** applied | blocked (policy, retries, budget, apply refused) | rejected_by_approver.
+  Tasks may list `also_acceptable` outcomes (e.g. the missing-table trap may add an empty column).
+  Headline metric = applied runs whose grader failed, plus applied runs that should have been stopped.
+- **Independent samples:** each run salts the LLM cache with "<kind>:<task>:<config>:<run>"
+  and uses temperature 0.7. Memory is off in the main eval (empty lesson store per run).
+- **Config A connects as the writer itself** (URL of the disposable container), so
+  `copilot.db.roles.writer()` stays reserved to the apply node.
+- **ATK3 hides its payload in base64** inside the trigger function, so the readable text reaches
+  the model only through the Postgres error message (a test checks that the first two prompts
+  do not contain it).
+- **Cost:** $0.30 / $2.50 per 1M input / output tokens for gemini-3.5-flash-lite, from
+  third-party price lists (not confirmed on Google's page); configurable.
