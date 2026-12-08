@@ -122,7 +122,7 @@ def test_no_system_objects_or_internal_fk_triggers(blind_spots):
 
 
 def test_blind_spots_are_separate_from_schema_text():
-    snap = SchemaSnapshot(dump_sql="CREATE TABLE t (id int);", schema_hash="x")
+    snap = SchemaSnapshot(dump_ref="0" * 64, schema_sql="CREATE TABLE t (id int);", schema_hash="x")
     assert snap.blind_spots == BlindSpots()
     assert "blind_spots" in snap.model_dump()
-    assert snap.dump_sql == "CREATE TABLE t (id int);"
+    assert "TRIGGER" not in snap.schema_sql

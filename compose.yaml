@@ -8,6 +8,9 @@ services:
       # Lets the app start disposable sandbox containers (FR7). Sandboxes run
       # with network_mode "none", so they never join this Compose network.
       - /var/run/docker.sock:/var/run/docker.sock
+      # Content-addressed dumps referenced by checkpointed state (FR3, FR9).
+      - copilot_artifacts:/app/data
+    networks: [default, target]
     depends_on:
       copilot_meta:
         condition: service_healthy
@@ -43,6 +46,8 @@ services:
     volumes:
       - prod_local_data:/var/lib/postgresql/data
       - ./deploy/prod_local/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+    # Own network: the pg_dump helper joins only this one and cannot reach copilot_meta.
+    networks: [target]
     ports:
       - "127.0.0.1:5433:5432"
     healthcheck:
@@ -52,6 +57,11 @@ services:
       retries: 20
     restart: unless-stopped
 
+networks:
+  default:
+  target:
+
 volumes:
   copilot_meta_data:
   prod_local_data:
+  copilot_artifacts:

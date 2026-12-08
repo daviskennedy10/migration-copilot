@@ -29,6 +29,12 @@ class Settings(BaseSettings):
     prod_write_url: SecretStr = SecretStr("")
     # Schema the introspect node dumps and counts (FR3).
     target_schema: str = "public"
+    # Content-addressed blobs kept out of graph state, e.g. the target dump (FR3, FR7).
+    artifact_dir: str = "data/artifacts"
+    # Node transition trace, one JSON line per node and per policy block (FR16).
+    trace_path: str = "evals/results/trace.jsonl"
+    # Sample rows per touched table shown to the LLM (untrusted data, FR4/FR5).
+    prompt_sample_rows: int = 5
 
     # Budgets and rate limits (guardrail layer 6, FR1, FR8).
     max_retries: int = 3

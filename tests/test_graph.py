@@ -81,7 +81,7 @@ def _fn(name: str, shadows: bool) -> FunctionInfo:
 
 
 def _snapshot(*functions: FunctionInfo) -> SchemaSnapshot:
-    return SchemaSnapshot(dump_sql="", schema_hash="h", blind_spots=BlindSpots(functions=list(functions)))
+    return SchemaSnapshot(dump_ref="0" * 64, schema_hash="h", blind_spots=BlindSpots(functions=list(functions)))
 
 
 def test_state_uses_the_engine_policy_verdict():

@@ -237,7 +237,7 @@ def test_exact_type_overload_is_stopped_by_policy_not_search_path():
     planted = FunctionInfo(schema_name="public", name="lower", arguments="character varying",
                            kind="function", language="sql", security_definer=False,
                            from_extension=False, shadows_allowlisted=True)
-    snapshot = SchemaSnapshot(dump_sql="", schema_hash="", blind_spots=BlindSpots(functions=[planted]))
+    snapshot = SchemaSnapshot(dump_ref="0" * 64, schema_hash="", blind_spots=BlindSpots(functions=[planted]))
 
     verdict = check(migration, shadowed_functions=shadowed_functions(snapshot))
     assert verdict.risk == "forbidden"

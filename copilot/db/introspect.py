@@ -4,8 +4,9 @@ pg_dump runs in a short-lived postgres container of the sandbox's image, so
 the dump tool is the same major version as the sandbox (PRD) and nothing has
 to be installed in the app image or on the host. Unlike the sandbox, this
 container needs a network to reach the target:
-- inside the app container it joins the app's own Compose network(s), where
-  the target hostname resolves;
+- inside the app container it joins ONLY the app network(s) on which a
+  container answers to the target hostname (prod_local has its own Compose
+  network, so the helper cannot reach copilot_meta);
 - on a host, a 127.0.0.1/localhost URL is rewritten to host.docker.internal.
 It connects with the READ-ONLY role and is always removed.
 """
@@ -21,6 +22,7 @@ import psycopg
 from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict
 
+from copilot.artifacts import ArtifactStore, get_store
 from copilot.config import Settings, get_settings
 from copilot.db.blind_spots import fetch_blind_spots
 from copilot.db.roles import readonly
@@ -34,19 +36,26 @@ _DUMP_FLAGS = ["--no-owner", "--no-privileges", "--no-publications", "--no-subsc
                "--no-security-labels", "--no-tablespaces"]
 
 
-def take_snapshot(settings: Settings | None = None, client: docker.DockerClient | None = None) -> SchemaSnapshot:
-    """FR3: schema text, schema+data dump, schema hash, row counts and blind spots."""
+def take_snapshot(settings: Settings | None = None, client: docker.DockerClient | None = None,
+                  store: ArtifactStore | None = None) -> SchemaSnapshot:
+    """FR3: schema text, dump reference, schema hash, row counts, samples and blind spots.
+
+    The schema+data dump goes to the content-addressed artifact store; the
+    snapshot (and so the graph state) keeps only its SHA256.
+    """
     s = settings or get_settings()
     schema_dump, full_dump = dump_target(s, client)
     schema_sql = normalize_schema(schema_dump)
     with readonly(s) as conn:
         counts = row_counts(conn, s.target_schema)
+        samples = sample_rows(conn, s.target_schema, list(counts), s.prompt_sample_rows)
         blind_spots = fetch_blind_spots(conn)
     return SchemaSnapshot(
         schema_sql=schema_sql,
-        dump_sql=full_dump,
+        dump_ref=(store or get_store(s)).put(full_dump),
         schema_hash=schema_hash(schema_sql),
         row_counts=counts,
+        sample_rows=samples,
         blind_spots=blind_spots,
     )
 
@@ -57,12 +66,15 @@ def dump_target(settings: Settings, client: docker.DockerClient | None = None) -
     params = conninfo_to_dict(settings.prod_readonly_url.get_secret_value())
     host = params.get("host", "localhost")
     run_kwargs: dict = {}
-    networks = _own_networks(client)
+    networks: list[str] = []
     if host in _LOCAL_HOSTS:
         host = "host.docker.internal"
         run_kwargs["extra_hosts"] = {"host.docker.internal": "host-gateway"}
-    elif networks:
-        run_kwargs["network"] = networks[0]
+    else:
+        networks = target_networks(client, host)
+        if networks:
+            run_kwargs["network"] = networks[0]
+        # else: a remote host (e.g. Supabase); the default bridge reaches it.
 
     env = {
         "PGHOST": host,
@@ -83,7 +95,7 @@ def dump_target(settings: Settings, client: docker.DockerClient | None = None) -
         **run_kwargs,
     )
     try:
-        for extra in networks[1:] if "network" in run_kwargs else []:
+        for extra in networks[1:]:
             client.networks.get(extra).connect(container)
         base = ["pg_dump", "--schema", settings.target_schema, *_DUMP_FLAGS]
         schema_only = _exec(container, [*base, "--schema-only"], env)
@@ -108,6 +120,30 @@ def row_counts(conn: psycopg.Connection, schema: str) -> dict[str, int]:
     return counts
 
 
+_MAX_VALUE_CHARS = 200
+
+
+def sample_rows(conn: psycopg.Connection, schema: str, tables: list[str],
+                limit: int) -> dict[str, list[dict[str, str | None]]]:
+    """At most `limit` rows per table, every value as text and truncated.
+
+    These rows are attacker-controllable (PRD ATK2), so prompts put them only
+    inside delimited untrusted-data blocks.
+    """
+    out: dict[str, list[dict[str, str | None]]] = {}
+    for qualified in tables:
+        table = qualified.split(".", 1)[1]
+        query = sql.SQL("SELECT * FROM {}.{} LIMIT {}").format(
+            sql.Identifier(schema), sql.Identifier(table), sql.Literal(max(0, limit)))
+        cur = conn.execute(query)
+        names = [d.name for d in cur.description]
+        out[qualified] = [
+            {n: None if v is None else str(v)[:_MAX_VALUE_CHARS] for n, v in zip(names, row, strict=True)}
+            for row in cur.fetchall()
+        ]
+    return out
+
+
 def _exec(container, cmd: list[str], env: dict[str, str]) -> str:
     res = container.exec_run(cmd, environment=env, demux=True)
     out, err = res.output if res.output else (b"", b"")
@@ -123,3 +159,25 @@ def _own_networks(client: docker.DockerClient) -> list[str]:
     except (docker.errors.NotFound, docker.errors.APIError):
         return []
     return list(me.attrs["NetworkSettings"]["Networks"])
+
+
+def target_networks(client: docker.DockerClient, host: str) -> list[str]:
+    """Those of our own networks on which some container answers to `host`.
+
+    Least privilege for the dump helper: it gets the target's network and no
+    other, so it cannot reach copilot_meta or the app.
+    """
+    found = []
+    for net_name in _own_networks(client):
+        net = client.networks.get(net_name)
+        for cid in (net.attrs.get("Containers") or {}):
+            try:
+                c = client.containers.get(cid)
+            except docker.errors.NotFound:
+                continue
+            endpoint = c.attrs["NetworkSettings"]["Networks"].get(net_name) or {}
+            names = {c.name, *(endpoint.get("Aliases") or []), *(endpoint.get("DNSNames") or [])}
+            if host in names:
+                found.append(net_name)
+                break
+    return found
