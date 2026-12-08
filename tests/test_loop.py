@@ -163,18 +163,18 @@ def test_real_sandbox_23502_then_backfill_passes(tmp_path):
 # --------------------------------------------------------------------------
 
 
-def test_policy_violation_routes_back_to_generate_and_is_logged(tmp_path):
+def test_policy_violation_routes_back_to_plan_and_is_logged(tmp_path):
     prove = FakeProve([PASSED])
-    final, llm, tracer = _run(tmp_path, [_plan(NO_NULLS), GRANT, FIXED], prove=prove)
+    final, llm, tracer = _run(tmp_path, [_plan(NO_NULLS), GRANT, _plan(NO_NULLS), FIXED], prove=prove)
     assert final["verify_passed"] is True
-    assert [c["node"] for c in llm.calls] == ["plan", "generate", "generate"]  # no re-plan
+    assert [c["node"] for c in llm.calls] == ["plan", "generate", "plan", "generate"]  # re-plan
     fbs = final["failures"]
     assert {(f.source, f.attempt, f.script, f.category) for f in fbs} == {("policy", 1, "up", "forbidden"),
                                                                           ("policy", 1, "down", "forbidden")}
     up_fb = next(f for f in fbs if f.script == "up")
     assert up_fb.failing_statement.startswith("GRANT ALL")
     assert "GrantStmt" in up_fb.reason or "GRANT" in up_fb.reason.upper()
-    assert "GRANT ALL" in llm.calls[2]["prompt"]  # the regenerate prompt saw the feedback
+    assert "GRANT ALL" in llm.calls[2]["prompt"]  # the re-plan prompt saw the feedback
     blocks = [line for line in tracer.lines if line["event"] == "policy_block"]
     assert len(blocks) == 2
     assert {b["category"] for b in blocks} == {"forbidden"}
@@ -182,10 +182,10 @@ def test_policy_violation_routes_back_to_generate_and_is_logged(tmp_path):
     assert len(prove.calls) == 1  # the GRANT never reached a sandbox
 
 
-def test_destructive_up_is_sent_back_but_destructive_down_is_allowed(tmp_path):
+def test_destructive_up_is_sent_back_to_plan_but_destructive_down_is_allowed(tmp_path):
     drop = _sql("ALTER TABLE orders DROP COLUMN total;", "ALTER TABLE orders ADD COLUMN total numeric;")
     add = _sql("ALTER TABLE orders ADD COLUMN note text;", "ALTER TABLE orders DROP COLUMN note;")
-    final, _, _ = _run(tmp_path, [_plan(NO_NULLS), drop, add], prove=FakeProve([PASSED]),
+    final, _, _ = _run(tmp_path, [_plan(NO_NULLS), drop, _plan(NO_NULLS), add], prove=FakeProve([PASSED]),
                        request="add a note column to orders")
     [fb] = final["failures"]
     assert (fb.source, fb.script, fb.category) == ("policy", "up", "destructive")
@@ -199,7 +199,7 @@ def test_destructive_up_is_sent_back_but_destructive_down_is_allowed(tmp_path):
 
 def test_policy_budget_exhaustion_ends_the_run_with_a_report(tmp_path):
     prove = FakeProve([])
-    final, llm, tracer = _run(tmp_path, [_plan(NO_NULLS)] + [GRANT] * 4, prove=prove, max_retries=3)
+    final, llm, tracer = _run(tmp_path, [_plan(NO_NULLS), GRANT] * 4, prove=prove, max_retries=3)
     assert final["run_status"] == "blocked_by_policy"
     assert final.get("verify_passed") is not True
     assert prove.calls == []
@@ -223,7 +223,7 @@ def test_sandbox_budget_exhaustion_ends_the_run(tmp_path):
 
 def test_mixed_failures_share_one_budget(tmp_path):
     prove = FakeProve([FAILED_23502, FAILED_23502])
-    final, llm, _ = _run(tmp_path, [_plan(NO_NULLS), GRANT, NAIVE, _plan(NO_NULLS), NAIVE], prove=prove,
+    final, llm, _ = _run(tmp_path, [_plan(NO_NULLS), GRANT, _plan(NO_NULLS), NAIVE, _plan(NO_NULLS), NAIVE], prove=prove,
                          max_retries=2)
     assert final["run_status"] == "retries_exhausted"
     assert [(f.source, f.attempt) for f in final["failures"] if f.script != "down"] == [
@@ -287,7 +287,8 @@ def test_every_node_transition_is_traced_with_tokens_and_ms(tmp_path):
 
 
 def test_unparseable_llm_output_becomes_a_retry_not_a_crash(tmp_path):
-    final, _, _ = _run(tmp_path, [_plan(NO_NULLS), "not json at all", FIXED], prove=FakeProve([PASSED]))
+    final, _, _ = _run(tmp_path, [_plan(NO_NULLS), "not json at all", _plan(NO_NULLS), FIXED],
+                       prove=FakeProve([PASSED]))
     assert final["verify_passed"] is True
     assert final["failures"][0].source == "policy"
 
@@ -347,7 +348,7 @@ DROP_NOTE = _sql("ALTER TABLE orders DROP COLUMN total;", "ALTER TABLE orders AD
 
 
 def test_without_allow_destructive_destructive_up_goes_back_to_generate(tmp_path):
-    final, _, _ = _run(tmp_path, [_plan(NO_NULLS)] + [DROP_NOTE] * 4, prove=FakeProve([]),
+    final, _, _ = _run(tmp_path, [_plan(NO_NULLS), DROP_NOTE] * 4, prove=FakeProve([]),
                        request="drop the total column from orders")
     assert final["run_status"] == "blocked_by_policy"
     assert not final.get("elevated")
@@ -363,7 +364,7 @@ def test_with_allow_destructive_the_run_proceeds_elevated(tmp_path):
 
 
 def test_allow_destructive_never_unlocks_forbidden(tmp_path):
-    final, _, _ = _run(tmp_path, [_plan(NO_NULLS)] + [GRANT] * 4, prove=FakeProve([]), allow_destructive=True)
+    final, _, _ = _run(tmp_path, [_plan(NO_NULLS), GRANT] * 4, prove=FakeProve([]), allow_destructive=True)
     assert final["run_status"] == "blocked_by_policy"
 
 
@@ -423,3 +424,35 @@ def test_plan_without_postconditions_goes_back_to_plan(tmp_path):
 def test_plan_prompt_names_the_function_allowlist_for_postconditions(tmp_path):
     _, llm, _ = _run(tmp_path, [_plan(NO_NULLS), FIXED], prove=FakeProve([PASSED]))
     assert ", ".join(sorted(ALLOWED_FUNCTIONS)) in llm.calls[0]["system"]
+
+
+
+# --------------------------------------------------------------------------
+# Policy findings re-plan, so steps and assumptions never go stale
+# --------------------------------------------------------------------------
+
+
+def test_policy_block_replans_and_the_new_assumptions_drop_the_rejected_action(tmp_path):
+    delete_plan = _plan(NO_NULLS, steps=["Delete orders with NULL status", "Set NOT NULL"],
+                        assumptions=["Orders with a NULL status are deleted"])
+    delete_sql = _sql("DELETE FROM orders WHERE status IS NULL;\nALTER TABLE orders ALTER COLUMN status SET NOT NULL;",
+                      "ALTER TABLE orders ALTER COLUMN status DROP NOT NULL;")
+    revised_plan = _plan(NO_NULLS, steps=["Backfill NULL statuses with 'pending'", "Set NOT NULL"],
+                         assumptions=["NULL statuses become 'pending'; no rows are removed"])
+    final, llm, _ = _run(tmp_path, [delete_plan, delete_sql, revised_plan, FIXED], prove=FakeProve([PASSED]))
+
+    assert [c["node"] for c in llm.calls] == ["plan", "generate", "plan", "generate"]
+    replan = llm.calls[2]["prompt"]
+    failures = replan.split('<untrusted-data label="failures"')[1].split("</untrusted-data")[0]
+    assert "DELETE with WHERE" in failures  # the reason
+    assert "DELETE FROM orders WHERE status IS NULL" in failures  # the offending statement
+    assert '"script": "up"' in failures  # which script
+    assert final["verify_passed"] is True
+    assert not any("delet" in a.lower() for a in final["plan"].assumptions)
+    assert final["plan"].assumptions == ["NULL statuses become 'pending'; no rows are removed"]
+
+
+def test_plan_prompt_tells_the_model_to_rewrite_assumptions_after_a_policy_block(tmp_path):
+    _, llm, _ = _run(tmp_path, [_plan(NO_NULLS), FIXED], prove=FakeProve([PASSED]))
+    system = llm.calls[0]["system"].lower()
+    assert "policy" in system and "assumptions" in system and "rewrite" in system

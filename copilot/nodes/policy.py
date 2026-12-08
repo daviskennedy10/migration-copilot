@@ -1,7 +1,8 @@
 """Policy node (FR6).
 
 Classify the up and down SQL with the pglast policy engine. A blocking finding
-becomes FailureFeedback and the run goes back to Generate, sharing the retry
+becomes FailureFeedback (reason, offending statement, which script) and the run
+goes back to PLAN, which rewrites steps and assumptions, sharing the retry
 budget with sandbox failures (FR8). When the budget is spent the run ends
 with a report and nothing is applied.
 
@@ -12,7 +13,7 @@ Blocking findings:
 Postconditions are checked here too, because apply (FR14) reruns them on
 production inside the write transaction: each must be exactly one SELECT, no
 SELECT INTO, no row locks, no data-modifying WITH, only ALLOWED_FUNCTIONS and
-no shadowed name. A violation goes back to PLAN (the plan wrote them).
+no shadowed name. A violation also goes back to PLAN.
 
 Destructive statements in DOWN are allowed: the rollback of an additive change
 is a DROP (ADD COLUMN -> DROP COLUMN). The sandbox's schema comparison checks

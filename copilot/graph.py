@@ -8,8 +8,7 @@ approval (PRD: Guardrails, last paragraph).
     START -> intake
     intake    -> END (clarifying question)            | introspect     FR2
     introspect -> plan -> generate -> policy
-    policy    -> sandbox (pass) | generate (SQL blocked) | plan (postcondition blocked)
-                 | record (budget spent)                                               FR6, FR8
+    policy    -> sandbox (pass) | plan (any finding, budget left) | record (budget spent)   FR6, FR8
     sandbox   -> verify
     verify    -> approval (pass) | plan (retry) | record (budget spent)   FR8
     approval  -> apply (approve, hash matches) | plan (feedback, <= 3 rounds) | record   FR11
@@ -56,9 +55,12 @@ def route_after_intake(state: CopilotState) -> str:
 
 
 def route_after_policy(state: CopilotState, max_retries: int | None = None) -> str:
-    """FR6/FR8: clean -> sandbox; blocked -> generate (SQL) or plan (postconditions)
+    """FR6/FR8: clean -> sandbox; any blocking finding (SQL or postcondition) -> plan
     while the budget lasts; else record.
 
+    Always back to PLAN, never straight to Generate: the plan's steps and
+    assumptions must be rewritten when the SQL they described was refused,
+    otherwise the approver reads a stale plan (2026-12-08 live run).
     Findings are recomputed from the state here, not read from a flag, so a
     missing verdict fails closed. retry_count already includes this attempt's
     failure (the policy node incremented it), like route_after_verify.
@@ -71,9 +73,7 @@ def route_after_policy(state: CopilotState, max_retries: int | None = None) -> s
     if not sql_blocked and not pc_blocked:
         return "sandbox"
     budget = get_settings().max_retries if max_retries is None else max_retries
-    if state.get("retry_count", 0) > budget:
-        return "record"
-    return "plan" if pc_blocked else "generate"
+    return "plan" if state.get("retry_count", 0) <= budget else "record"
 
 
 def route_after_verify(state: CopilotState, max_retries: int | None = None) -> str:
@@ -163,7 +163,7 @@ def build_graph(checkpointer=None, deps: Deps | None = None, interrupt_before: l
     g.add_edge("generate", "policy")
     g.add_conditional_edges(
         "policy", partial(route_after_policy, max_retries=budget),
-        {"record": "record", "sandbox": "sandbox", "generate": "generate", "plan": "plan"},
+        {"record": "record", "sandbox": "sandbox", "plan": "plan"},
     )
     g.add_edge("sandbox", "verify")
     g.add_conditional_edges(

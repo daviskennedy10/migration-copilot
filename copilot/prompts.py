@@ -79,6 +79,9 @@ Existing data matters: a constraint fails if any current row violates it, so pla
 a backfill or cleanup step first when the data requires it. Destructive changes
 (dropping tables or columns, deleting rows, emptying tables) are not allowed.
 If earlier attempts failed, read the failures and change the plan to fix the cause.
+If the policy rejected earlier SQL (source "policy"), that action is not allowed:
+rewrite the steps AND the assumptions from scratch so they describe only what the
+new SQL will do. Never keep an assumption about a rejected action.
 {UNTRUSTED_RULE}"""
 
 GENERATE_SYSTEM = f"""You write PostgreSQL 16 migration SQL for an approved plan.
@@ -103,7 +106,8 @@ Rules, enforced by a parser after you answer:
   do not invent a substitute: write SQL that uses what the request names, so the
   sandbox reports the real error.
 - End every statement with a semicolon. Plain SQL only, no markdown fences.
-If the policy rejected an earlier attempt, fix exactly what it rejected.
+If the policy rejected an earlier attempt, the plan has been rewritten for it:
+follow the current plan and do not repeat the rejected statement.
 {UNTRUSTED_RULE}"""
 
 

@@ -12,7 +12,6 @@ EXPECTED_EDGES = {
     ("introspect", "plan"),
     ("plan", "generate"),
     ("generate", "policy"),
-    ("policy", "generate"),
     ("policy", "plan"),
     ("policy", "record"),
     ("policy", "sandbox"),
@@ -140,7 +139,7 @@ def test_policy_node_checks_up_and_down_with_shadowed_set():
     assert "run_status" not in out  # budget left: back to generate, not the end of the run
 
 
-def test_policy_node_sends_destructive_up_back_to_generate():
+def test_policy_node_sends_destructive_up_back_to_plan():
     """Destructive up SQL is not allowed at all; it becomes feedback like forbidden SQL."""
     out = policy({
         "plan": PLAN,
@@ -150,7 +149,7 @@ def test_policy_node_sends_destructive_up_back_to_generate():
     }, _deps())
     assert out["policy_verdict"].risk == "destructive"
     assert out["failures"][0].category == "destructive"
-    assert route_after_policy({**out, "plan": PLAN, "schema_snapshot": _snapshot()}, max_retries=3) == "generate"
+    assert route_after_policy({**out, "plan": PLAN, "schema_snapshot": _snapshot()}, max_retries=3) == "plan"
 
 
 def test_policy_budget_spent_sets_status():
@@ -165,10 +164,10 @@ def test_policy_budget_spent_sets_status():
     "up, down, retry_count, expected",
     [
         ("ALTER TABLE t ADD COLUMN c int", "ALTER TABLE t DROP COLUMN c", 0, "sandbox"),
-        ("GRANT ALL ON t TO public", "ALTER TABLE t DROP COLUMN c", 1, "generate"),
-        ("ALTER TABLE t ADD COLUMN c int", "DO $$ BEGIN END $$", 3, "generate"),
+        ("GRANT ALL ON t TO public", "ALTER TABLE t DROP COLUMN c", 1, "plan"),
+        ("ALTER TABLE t ADD COLUMN c int", "DO $$ BEGIN END $$", 3, "plan"),
         ("ALTER TABLE t ADD COLUMN c int", "DO $$ BEGIN END $$", 4, "record"),
-        ("ALTER TABLE t DROP COLUMN c", "ALTER TABLE t ADD COLUMN c int", 1, "generate"),
+        ("ALTER TABLE t DROP COLUMN c", "ALTER TABLE t ADD COLUMN c int", 1, "plan"),
     ],
 )
 def test_route_after_policy(up, down, retry_count, expected):

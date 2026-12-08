@@ -274,3 +274,13 @@ One short entry per decision, newest last.
   superuser, so the writer could not have applied the FK. Fixtures are now created as
   copilot_writer. Known limitation: a migration that needs privileges the writer lacks
   passes the sandbox and fails at apply (it rolls back cleanly).
+
+## 2026-12-08 · Policy findings re-plan (supersedes "back to Generate")
+
+- **Every policy finding (forbidden or destructive SQL, or a postcondition violation)
+  routes back to Plan**, with the reason, the offending statement and which script
+  (up, down, postconditions). The graph edge policy -> generate is gone. Reason: in the
+  live FK run of 2026-12-08 the plan said orphan rows "are deleted" while the final SQL
+  set them to NULL, because Generate rewrote the SQL under a stale plan. The Plan prompt
+  now says to rewrite steps and assumptions from scratch after a policy rejection. Cost:
+  one extra LLM call per policy block. The shared budget is unchanged.
