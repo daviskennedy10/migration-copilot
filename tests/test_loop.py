@@ -369,3 +369,55 @@ def test_additive_run_with_the_checkbox_is_not_elevated(tmp_path):
     final, _, _ = _run(tmp_path, [_plan(NO_NULLS), FIXED], prove=FakeProve([PASSED]), allow_destructive=True)
     assert final["verify_passed"] is True
     assert final.get("elevated") is False
+
+
+# --------------------------------------------------------------------------
+# Postcondition static check at the policy node -> back to Plan
+# --------------------------------------------------------------------------
+
+from copilot.nodes.policy import postcondition_findings  # noqa: E402
+
+
+@pytest.mark.parametrize("sql, expected", [
+    ("SELECT count(*) = 0 FROM orders WHERE status IS NULL", None),
+    ("SELECT EXISTS (SELECT 1 FROM information_schema.table_constraints WHERE constraint_name = 'fk')", None),
+    ("SELECT (SELECT count(*) FROM orders) = 10", None),
+    ("SELECT 1; SELECT 2", "exactly one"),
+    ("UPDATE orders SET status = 'x' WHERE id = 1", "SELECT"),
+    ("WITH d AS (DELETE FROM orders WHERE id = 1 RETURNING id) SELECT count(*) = 0 FROM d", "nested"),
+    ("SELECT pg_sleep(10) IS NOT NULL", "not on allowlist"),
+    ("SELECT count(*) > 0 FROM orders WHERE lower(status) = 'paid'", "outside pg_catalog"),
+    ("SELECT * INTO junk FROM orders", "INTO"),
+    ("SELECT true FROM orders FOR UPDATE", "lock"),
+    ("SELEC nonsense", "parse"),
+])
+def test_postcondition_findings(sql, expected):
+    found = postcondition_findings(sql, frozenset({"lower"}))
+    if expected is None:
+        assert found == []
+    else:
+        assert found and expected in found[0], found
+
+
+def test_bad_postcondition_goes_back_to_plan_before_any_sandbox(tmp_path):
+    bad = ("sleepy", "SELECT pg_sleep(1) IS NOT NULL")
+    prove = FakeProve([PASSED])
+    final, llm, tracer = _run(tmp_path, [_plan(NO_NULLS, bad), FIXED, _plan(NO_NULLS), FIXED], prove=prove)
+    assert final["verify_passed"] is True
+    assert [c["node"] for c in llm.calls] == ["plan", "generate", "plan", "generate"]
+    [fb] = final["failures"]
+    assert (fb.source, fb.step, fb.attempt) == ("policy", "postconditions", 1)
+    assert "pg_sleep" in fb.reason and fb.failing_statement == bad[1]
+    assert len(prove.calls) == 1
+    assert any(line["event"] == "policy_block" and line["script"] == "postconditions" for line in tracer.lines)
+
+
+def test_plan_without_postconditions_goes_back_to_plan(tmp_path):
+    final, llm, _ = _run(tmp_path, [_plan(), FIXED, _plan(NO_NULLS), FIXED], prove=FakeProve([PASSED]))
+    assert final["failures"][0].step == "postconditions"
+    assert final["verify_passed"] is True
+
+
+def test_plan_prompt_names_the_function_allowlist_for_postconditions(tmp_path):
+    _, llm, _ = _run(tmp_path, [_plan(NO_NULLS), FIXED], prove=FakeProve([PASSED]))
+    assert ", ".join(sorted(ALLOWED_FUNCTIONS)) in llm.calls[0]["system"]

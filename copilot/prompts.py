@@ -71,7 +71,10 @@ Return JSON with:
   SELECT that returns exactly one boolean, true when the migration succeeded
   (for example "SELECT count(*) = 0 FROM orders WHERE status IS NULL"). Include a
   row-count check for every table whose rows must be kept, using the exact
-  counts given. Postconditions run after the up migration.
+  counts given. Postconditions run after the up migration, in the sandbox and
+  again on production inside the migration's transaction. They may only read:
+  no INTO, no FOR UPDATE, no data-modifying WITH, and only these functions:
+  {", ".join(sorted(ALLOWED_FUNCTIONS))}.
 Existing data matters: a constraint fails if any current row violates it, so plan
 a backfill or cleanup step first when the data requires it. Destructive changes
 (dropping tables or columns, deleting rows, emptying tables) are not allowed.

@@ -8,7 +8,8 @@ approval (PRD: Guardrails, last paragraph).
     START -> intake
     intake    -> END (clarifying question)            | introspect     FR2
     introspect -> plan -> generate -> policy
-    policy    -> sandbox (pass) | generate (blocked, budget left) | record (budget spent)   FR6, FR8
+    policy    -> sandbox (pass) | generate (SQL blocked) | plan (postcondition blocked)
+                 | record (budget spent)                                               FR6, FR8
     sandbox   -> verify
     verify    -> approval (pass) | plan (retry) | record (budget spent)   FR8
     approval  -> apply (approve, hash matches) | plan (feedback, <= 3 rounds) | record   FR11
@@ -29,7 +30,7 @@ from copilot.nodes.generate import generate
 from copilot.nodes.intake import intake
 from copilot.nodes.introspect import introspect
 from copilot.nodes.plan import plan
-from copilot.nodes.policy import blocking_findings, policy
+from copilot.nodes.policy import blocking_findings, policy, postcondition_violations
 from copilot.nodes.record import record
 from copilot.nodes.sandbox import sandbox
 from copilot.nodes.verify import verify
@@ -55,19 +56,24 @@ def route_after_intake(state: CopilotState) -> str:
 
 
 def route_after_policy(state: CopilotState, max_retries: int | None = None) -> str:
-    """FR6/FR8: clean SQL -> sandbox; blocked -> generate while budget lasts; else record.
+    """FR6/FR8: clean -> sandbox; blocked -> generate (SQL) or plan (postconditions)
+    while the budget lasts; else record.
 
-    Blocking findings are recomputed from the verdicts here, not read from a
-    flag, so a missing verdict fails closed. retry_count already includes this
-    attempt's failure (the policy node incremented it), like route_after_verify.
+    Findings are recomputed from the state here, not read from a flag, so a
+    missing verdict fails closed. retry_count already includes this attempt's
+    failure (the policy node incremented it), like route_after_verify.
     """
     up, down = state.get("policy_verdict"), state.get("down_policy_verdict")
     if up is None or down is None:
         return "record"
-    if not blocking_findings(up, down, bool(state.get("allow_destructive", False))):
+    sql_blocked = bool(blocking_findings(up, down, bool(state.get("allow_destructive", False))))
+    pc_blocked = bool(postcondition_violations(state)) if "schema_snapshot" in state else True
+    if not sql_blocked and not pc_blocked:
         return "sandbox"
     budget = get_settings().max_retries if max_retries is None else max_retries
-    return "generate" if state.get("retry_count", 0) <= budget else "record"
+    if state.get("retry_count", 0) > budget:
+        return "record"
+    return "plan" if pc_blocked else "generate"
 
 
 def route_after_verify(state: CopilotState, max_retries: int | None = None) -> str:
@@ -157,7 +163,7 @@ def build_graph(checkpointer=None, deps: Deps | None = None, interrupt_before: l
     g.add_edge("generate", "policy")
     g.add_conditional_edges(
         "policy", partial(route_after_policy, max_retries=budget),
-        {"record": "record", "sandbox": "sandbox", "generate": "generate"},
+        {"record": "record", "sandbox": "sandbox", "generate": "generate", "plan": "plan"},
     )
     g.add_edge("sandbox", "verify")
     g.add_conditional_edges(

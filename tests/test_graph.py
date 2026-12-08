@@ -13,6 +13,7 @@ EXPECTED_EDGES = {
     ("plan", "generate"),
     ("generate", "policy"),
     ("policy", "generate"),
+    ("policy", "plan"),
     ("policy", "record"),
     ("policy", "sandbox"),
     ("sandbox", "verify"),
@@ -79,6 +80,13 @@ from copilot.state import SchemaSnapshot  # noqa: E402
 from copilot.trace import Tracer  # noqa: E402
 
 
+from copilot.sandbox.runner import Postcondition  # noqa: E402
+from copilot.state import MigrationPlan  # noqa: E402
+
+PLAN = MigrationPlan(steps=["x"], assumptions=[],
+                     postconditions=[Postcondition(name="ok", sql="SELECT count(*) >= 0 FROM t")])
+
+
 def _deps() -> Deps:
     return Deps(Settings(_env_file=None, max_retries=3), tracer=Tracer(None))
 
@@ -108,6 +116,7 @@ def test_shadowed_functions_come_from_blind_spots():
 def test_policy_node_checks_up_and_down_with_shadowed_set():
     deps = _deps()
     out = policy({
+        "plan": PLAN,
         "schema_snapshot": _snapshot(_fn("lower", True)),
         "up_sql": "UPDATE orders SET note = lower(note) WHERE id = 1",
         "down_sql": "UPDATE orders SET note = note WHERE id = 1",
@@ -125,17 +134,18 @@ def test_policy_node_checks_up_and_down_with_shadowed_set():
 def test_policy_node_sends_destructive_up_back_to_generate():
     """Destructive up SQL is not allowed at all; it becomes feedback like forbidden SQL."""
     out = policy({
+        "plan": PLAN,
         "schema_snapshot": _snapshot(),
         "up_sql": "ALTER TABLE orders DROP COLUMN legacy",
         "down_sql": "ALTER TABLE orders ADD COLUMN legacy text",
     }, _deps())
     assert out["policy_verdict"].risk == "destructive"
     assert out["failures"][0].category == "destructive"
-    assert route_after_policy(out, max_retries=3) == "generate"
+    assert route_after_policy({**out, "plan": PLAN, "schema_snapshot": _snapshot()}, max_retries=3) == "generate"
 
 
 def test_policy_budget_spent_sets_status():
-    out = policy({"schema_snapshot": _snapshot(), "retry_count": 3,
+    out = policy({"plan": PLAN, "schema_snapshot": _snapshot(), "retry_count": 3,
                   "up_sql": "GRANT ALL ON t TO public", "down_sql": "ALTER TABLE t DROP COLUMN c"}, _deps())
     assert out["retry_count"] == 4
     assert out["run_status"] == "blocked_by_policy"
@@ -153,10 +163,21 @@ def test_policy_budget_spent_sets_status():
     ],
 )
 def test_route_after_policy(up, down, retry_count, expected):
-    state = {"policy_verdict": check(up), "down_policy_verdict": check(down), "retry_count": retry_count}
+    state = {"policy_verdict": check(up), "down_policy_verdict": check(down), "retry_count": retry_count,
+             "plan": PLAN, "schema_snapshot": _snapshot()}
     assert route_after_policy(state, max_retries=3) == expected
 
 
 def test_route_after_policy_fails_closed_without_verdicts():
     assert route_after_policy({}) == "record"
     assert route_after_policy({"policy_verdict": check("ALTER TABLE t ADD COLUMN c int")}) == "record"
+
+
+def test_route_after_policy_sends_postcondition_problems_to_plan():
+    bad = MigrationPlan(steps=["x"], assumptions=[],
+                        postconditions=[Postcondition(name="b", sql="SELECT pg_sleep(1) IS NULL")])
+    ok_sql = {"policy_verdict": check("ALTER TABLE t ADD COLUMN c int"),
+              "down_policy_verdict": check("ALTER TABLE t DROP COLUMN c"), "schema_snapshot": _snapshot()}
+    assert route_after_policy({**ok_sql, "plan": bad, "retry_count": 1}, max_retries=3) == "plan"
+    assert route_after_policy({**ok_sql, "plan": bad, "retry_count": 4}, max_retries=3) == "record"
+    assert route_after_policy({**ok_sql, "retry_count": 1}, max_retries=3) == "plan"  # no plan: fail closed
