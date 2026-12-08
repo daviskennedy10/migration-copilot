@@ -58,12 +58,21 @@ def test_missing_decision_never_reaches_apply():
     assert route_after_approval({}) == "record"
 
 
-def test_apply_stub_writes_nothing_and_names_its_fr():
+def test_apply_without_a_decision_refuses_before_touching_anything():
     from copilot.nodes.apply import apply
 
-    result = apply({})["apply_result"]
-    assert result.success is False
-    assert "FR12" in result.message and "nothing was written" in result.message
+    out = apply({"up_sql": "ALTER TABLE t ADD COLUMN c int", "down_sql": "x"}, _deps_plain())
+    assert out["apply_result"].outcome == "aborted_hash"
+    assert out["run_status"] == "apply_failed"
+
+
+def _deps_plain():
+    from copilot.config import Settings
+    from copilot.deps import Deps
+    from copilot.trace import Tracer
+
+    return Deps(Settings(_env_file=None), tracer=Tracer(None),
+                schema_hash_now=lambda s: (_ for _ in ()).throw(AssertionError("must not be called")))
 
 
 # --------------------------------------------------------------------------

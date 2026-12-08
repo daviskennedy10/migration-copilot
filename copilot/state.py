@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from copilot.artifacts import ArtifactStore, get_store
 from copilot.db.blind_spots import BlindSpots
 from copilot.policy.engine import PolicyVerdict
-from copilot.sandbox.runner import Postcondition, SandboxEvidence
+from copilot.sandbox.runner import Postcondition, PostconditionResult, SandboxEvidence
 
 RunStatus = Literal[
     "running",
@@ -99,10 +99,20 @@ class ApprovalDecision(BaseModel):
 
 
 class ApplyResult(BaseModel):
-    """FR14: outcome of applying to production."""
+    """FR12-FR14: what the apply node did. Only "applied" changed production."""
 
+    outcome: Literal["applied", "aborted_hash", "aborted_phrase", "aborted_drift", "rolled_back"]
     success: bool
-    message: str = ""
+    reason: str = ""
+    sqlstate: str | None = None
+    failing_statement: str | None = None
+    statements_run: int = 0
+    postconditions: list[PostconditionResult] = Field(default_factory=list)
+    schema_hash_expected: str = ""
+    schema_hash_found: str = ""
+    lock_timeout_ms: int = 0
+    statement_timeout_ms: int = 0
+    finished_at: datetime | None = None
 
 
 class CopilotState(TypedDict, total=False):

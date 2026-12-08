@@ -78,6 +78,6 @@ def test_paused_run_resumes_on_a_new_connection_and_graph(meta_url, tmp_path, ca
     assert nodes == ["approval", "apply", "record"]  # continued to the next node, not from the start
     assert llm2.calls == []
     assert final["approval"].approved_hash == shown_hash
-    assert final["run_status"] == "approved"
-    assert "nothing was written" in final["apply_result"].message
+    assert final["apply_result"].outcome == "aborted_drift"  # the fake target "drifted": nothing written
+    assert final["run_status"] == "apply_failed"
     assert "unregistered type" not in caplog.text  # every state type is on the serializer allowlist

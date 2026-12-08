@@ -33,7 +33,9 @@ _LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 # pg_dump --schema X emits "CREATE SCHEMA X;"; the sandbox already has public.
 _CREATE_SCHEMA = re.compile(r"^CREATE SCHEMA ([^;\n]+);$", re.MULTILINE)
 _DUMP_FLAGS = ["--no-owner", "--no-privileges", "--no-publications", "--no-subscriptions",
-               "--no-security-labels", "--no-tablespaces"]
+               "--no-security-labels", "--no-tablespaces",
+               # A table locked by someone else fails the dump instead of hanging it.
+               "--lock-wait-timeout=10s"]
 
 
 def take_snapshot(settings: Settings | None = None, client: docker.DockerClient | None = None,
@@ -60,8 +62,20 @@ def take_snapshot(settings: Settings | None = None, client: docker.DockerClient 
     )
 
 
-def dump_target(settings: Settings, client: docker.DockerClient | None = None) -> tuple[str, str]:
-    """Return (schema-only dump, schema+data dump) of the target schema, read-only role."""
+def current_schema_hash(settings: Settings | None = None, client: docker.DockerClient | None = None) -> str:
+    """FR13: the target's schema hash right now (schema-only dump, read-only role).
+
+    Computed exactly like take_snapshot()'s schema_hash, so apply can compare
+    it with the hash of the snapshot the sandbox tested.
+    """
+    s = settings or get_settings()
+    schema_dump, _ = dump_target(s, client, with_data=False)
+    return schema_hash(normalize_schema(schema_dump))
+
+
+def dump_target(settings: Settings, client: docker.DockerClient | None = None,
+                with_data: bool = True) -> tuple[str, str]:
+    """Return (schema-only dump, schema+data dump or "") of the target schema, read-only role."""
     client = client or docker.from_env()
     params = conninfo_to_dict(settings.prod_readonly_url.get_secret_value())
     host = params.get("host", "localhost")
@@ -99,7 +113,7 @@ def dump_target(settings: Settings, client: docker.DockerClient | None = None) -
             client.networks.get(extra).connect(container)
         base = ["pg_dump", "--schema", settings.target_schema, *_DUMP_FLAGS]
         schema_only = _exec(container, [*base, "--schema-only"], env)
-        full = _exec(container, base, env)
+        full = _exec(container, base, env) if with_data else ""
     finally:
         container.remove(force=True, v=True)
     idempotent = r"CREATE SCHEMA IF NOT EXISTS \1;"

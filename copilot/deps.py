@@ -25,10 +25,12 @@ class Deps:
         take_snapshot: Callable[..., Any] | None = None,
         store: ArtifactStore | None = None,
         tracer: Tracer | None = None,
+        schema_hash_now: Callable[..., str] | None = None,
     ):
         self.settings = settings or get_settings()
         self._llm, self._prove, self._take_snapshot = llm, prove, take_snapshot
         self._store, self._tracer = store, tracer
+        self._schema_hash_now = schema_hash_now
 
     @property
     def llm(self) -> LLM:
@@ -54,6 +56,15 @@ class Deps:
 
             self._take_snapshot = take_snapshot
         return self._take_snapshot
+
+    @property
+    def schema_hash_now(self) -> Callable[..., str]:
+        """FR13: the target's current schema hash (read-only role), for the drift check."""
+        if self._schema_hash_now is None:
+            from copilot.db.introspect import current_schema_hash
+
+            self._schema_hash_now = current_schema_hash
+        return self._schema_hash_now
 
     @property
     def store(self) -> ArtifactStore:

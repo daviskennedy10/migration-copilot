@@ -94,8 +94,10 @@ def _run_deps(tmp_path, responses, *, prove=None, statuses=TRAP_STATUSES, max_re
     settings = Settings(_env_file=None, max_retries=max_retries, sandbox_mem_limit="512m")
     llm = FakeLLM(responses)
     tracer = Tracer(tmp_path / "trace.jsonl")
+    # Apply's drift check always "finds" a different schema here, so fake runs that
+    # reach apply stop before any write connection is attempted.
     deps = Deps(settings, llm=llm, prove=prove, take_snapshot=lambda s, store=None: snapshot,
-                store=store, tracer=tracer)
+                store=store, tracer=tracer, schema_hash_now=lambda s: "schema-changed-in-tests")
     return deps, llm
 
 
