@@ -116,7 +116,7 @@
   <table>
     <tr><th>Attempt</th><th>Found by</th><th>Problem</th></tr>
     {% for f in p.retry_history %}
-    <tr><td>{{ f.attempt }}</td><td>{{ "safety rules" if f.source == "policy" else "test database" }}</td>
+    <tr><td>{{ f.label }}</td><td>{{ "safety rules" if f.source == "policy" else "test database" }}</td>
       <td>{% if f.sqlstate %}<code>{{ f.sqlstate }}</code> {% endif %}{{ f.reason or f.message }}
         {% if f.failing_statement %}<br><code>{{ f.failing_statement }}</code>{% endif %}
         {% for pc in f.failed_postconditions %}<br>{{ pc }}{% endfor %}</td></tr>

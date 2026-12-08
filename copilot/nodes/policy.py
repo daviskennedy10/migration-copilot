@@ -108,13 +108,15 @@ def policy(state: CopilotState, deps: Deps) -> dict:
     feedback = []
     for script, index, category, reason in blocks:
         statement = _statement(up_sql if script == "up" else down_sql, index)
-        feedback.append(FailureFeedback(attempt=attempt, source="policy", step="policy", script=script,
+        feedback.append(FailureFeedback(attempt=attempt, round=state.get("human_rounds", 0) + 1,
+                                      overall=state.get("overall_attempt") or attempt, source="policy", step="policy", script=script,
                                         category=category, reason=reason, failing_statement=statement,
                                         message=f"policy: {category}: {reason}"))
         deps.tracer.emit("policy_block", run_id=state.get("run_id"), attempt=attempt, script=script,
                          statement_index=index, category=category, reason=reason)
     for pc_sql, reason in pc_blocks:
-        feedback.append(FailureFeedback(attempt=attempt, source="policy", step="postconditions",
+        feedback.append(FailureFeedback(attempt=attempt, round=state.get("human_rounds", 0) + 1,
+                                      overall=state.get("overall_attempt") or attempt, source="policy", step="postconditions",
                                         category="forbidden", reason=reason,
                                         failing_statement=pc_sql[:_STATEMENT_CHARS] or None,
                                         message=f"policy: postcondition: {reason}"))

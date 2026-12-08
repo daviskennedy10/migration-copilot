@@ -28,10 +28,10 @@ _STATUS_TEXT = {
 
 def _line(f: FailureFeedback) -> str:
     if f.source == "policy":
-        return f"attempt {f.attempt}: policy {f.category} in {f.script}: {f.reason} | {f.failing_statement or ''}"
+        return f"{f.label}: policy {f.category} in {f.script}: {f.reason} | {f.failing_statement or ''}"
     code = f" [{f.sqlstate}]" if f.sqlstate else ""
     extra = "; ".join(f.failed_postconditions)
-    return f"attempt {f.attempt}: sandbox {f.step}{code}: {f.message}" + (f" | {extra}" if extra else "")
+    return f"{f.label}: sandbox {f.step}{code}: {f.message}" + (f" | {extra}" if extra else "")
 
 
 def build_report(state: CopilotState) -> str:
@@ -43,7 +43,9 @@ def build_report(state: CopilotState) -> str:
     if result is not None:
         lines.append(f"Apply: {result.outcome}: {result.reason}"
                      + (f" [SQLSTATE {result.sqlstate}]" if result.sqlstate else ""))
-    lines += [f"Attempts: {state.get('retry_count', 0)}", "Failures:"]
+    rounds = state.get("human_rounds", 0) + 1
+    lines += [f"Attempts: {state.get('overall_attempt', 0)} overall in {rounds} round{'s' if rounds > 1 else ''}",
+              "Failures:"]
     lines += [f"  {_line(f)}" for f in state.get("failures", [])] or ["  none"]
     return "\n".join(lines)
 
@@ -69,7 +71,7 @@ def _kinds(sql: str) -> list[str]:
 def _evidence(state: CopilotState) -> dict:
     ev, result, verdict = state.get("sandbox_evidence"), state.get("apply_result"), state.get("policy_verdict")
     return {
-        "attempts": len({(f.attempt, f.source) for f in state.get("failures", [])}) + 1,
+        "attempts": state.get("overall_attempt", 0),
         "failures": len(state.get("failures", [])),
         "human_rounds": state.get("human_rounds", 0),
         "risk": verdict.risk if verdict else None,
@@ -124,6 +126,7 @@ def record(state: CopilotState, deps: Deps) -> dict:
     deps.tracer.emit("memory_write", run_id=state.get("run_id"), ledger_outcome=entry.outcome,
                      lessons=[(x.source, x.sqlstate) for x in lessons])
     deps.tracer.emit("run_end", run_id=state.get("run_id"), run_status=state.get("run_status"),
-                     attempts=state.get("retry_count", 0), tokens=state.get("tokens_used", 0),
+                     attempts=state.get("overall_attempt", 0), rounds=state.get("human_rounds", 0) + 1,
+                     tokens=state.get("tokens_used", 0),
                      failures=len(state.get("failures", [])))
     return {"report": report}

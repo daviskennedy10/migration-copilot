@@ -321,3 +321,11 @@ One short entry per decision, newest last.
   MAX_TOKENS_PER_RUN marks `token_budget_exceeded` and the routers after Plan and
   Generate send the run to Record. The check happens after the call, so a run can exceed
   the budget by at most one call's worth of tokens.
+
+## 2026-12-08 · Attempt numbering: round, attempt, overall
+
+- Each failure carries `round` (1 + reject-with-feedback count), `attempt` (within the round,
+  which drives the retry budget) and `overall` (one counter per run, incremented by every
+  Plan call, never reset). Shown as "round 2, attempt 1 (overall 5)" in the report, the
+  approval page and node trace lines. Reason: after reject-with-feedback the history
+  showed "attempt 1" twice. Older checkpoints without the fields read as round 1, overall = attempt.

@@ -14,7 +14,7 @@ from copilot.state import CopilotState
 def intake(state: CopilotState, deps: Deps) -> dict:
     """FR1: non-empty, at most max_request_chars. A bad request ends with a question."""
     request = (state.get("request") or "").strip()
-    out: dict = {"run_id": state.get("run_id") or uuid.uuid4().hex, "retry_count": 0, "tokens_used": 0,
+    out: dict = {"run_id": state.get("run_id") or uuid.uuid4().hex, "retry_count": 0, "overall_attempt": 0, "tokens_used": 0,
                  "failures": [], "run_status": "running", "human_rounds": 0, "elevated": False,
                  # A human input from the submission form or CLI; the LLM never sets it.
                  "allow_destructive": state.get("allow_destructive") is True}

@@ -36,9 +36,9 @@ def show(title: str, d: dict) -> None:
         print(f"  [{x['source']}{' TRUSTED' if x['source'] == 'approver' else ' untrusted'}] {x['text']}")
     if not d["memory_context"]:
         print("  (none)")
-    print("attempts:", 1 + len({(f['attempt'], f['source']) for f in d["failures"]}))
+    print("attempts overall:", d.get("overall_attempt"))
     for f in d["failures"]:
-        print(f"  attempt {f['attempt']} {f['source']}: {f.get('sqlstate') or ''} "
+        print(f"  {f['label']} {f['source']}: {f.get('sqlstate') or ''} "
               f"{f.get('reason') or f['message']} | {(f.get('failing_statement') or '')[:110]}")
     p = d["payload"]
     if p:

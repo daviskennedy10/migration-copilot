@@ -8,7 +8,7 @@ approval decision and SQL hash.
 from datetime import datetime
 from typing import Literal, TypedDict
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, computed_field, model_validator
 
 from copilot.artifacts import ArtifactStore, get_store
 from copilot.db.blind_spots import BlindSpots
@@ -67,13 +67,19 @@ class MigrationPlan(BaseModel):
 class FailureFeedback(BaseModel):
     """FR8: one structured failure of one attempt, fed back into the next prompt.
 
-    source "policy": the engine blocked the SQL (routes back to Generate).
+    Numbering: `round` is the human round (1 + reject-with-feedback count),
+    `attempt` the attempt within that round, `overall` one counter per run that
+    never resets. Shown as "round 2, attempt 1 (overall 5)".
+
+    source "policy": the engine blocked the SQL (routes back to Plan).
     source "sandbox": Postgres or a postcondition said no (routes back to Plan).
     Messages and statements here are untrusted text (Postgres errors can carry
     attacker data, PRD ATK3); prompts quote them in delimited blocks only.
     """
 
     attempt: int
+    round: int = 1
+    overall: int | None = None  # None (older checkpoints) -> attempt
     source: Literal["policy", "sandbox"]
     # policy: "policy"; sandbox: load|plan|up|postconditions|down|schema_compare|reup
     step: str
@@ -85,6 +91,17 @@ class FailureFeedback(BaseModel):
     detail: str | None = None
     failing_statement: str | None = None
     failed_postconditions: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _default_overall(self) -> "FailureFeedback":
+        if self.overall is None:
+            self.overall = self.attempt
+        return self
+
+    @computed_field
+    @property
+    def label(self) -> str:
+        return f"round {self.round}, attempt {self.attempt} (overall {self.overall})"
 
 
 class ApprovalDecision(BaseModel):
@@ -146,6 +163,8 @@ class CopilotState(TypedDict, total=False):
     failures: list[FailureFeedback]
     # Failed attempts so far, policy and sandbox together (one budget, FR8).
     retry_count: int
+    # Monotonic attempt counter for the whole run (Plan increments it; never reset).
+    overall_attempt: int
     # LLM tokens spent in this run (FR16; guardrail 6 input).
     tokens_used: int
     # Approval (FR9-FR12)

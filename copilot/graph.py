@@ -137,7 +137,10 @@ def _traced(name: str, fn, deps: Deps):
     def node(state: CopilotState) -> dict:
         started = time.perf_counter()
         tokens_before = state.get("tokens_used", 0)
-        fields = {"run_id": state.get("run_id"), "node": name, "attempt": state.get("retry_count", 0) + 1}
+        # Plan starts a new attempt, so its line shows the number it is starting.
+        overall = state.get("overall_attempt", 0) + (1 if name == "plan" else 0)
+        fields = {"run_id": state.get("run_id"), "node": name, "round": state.get("human_rounds", 0) + 1,
+                  "attempt": state.get("retry_count", 0) + 1, "overall_attempt": max(overall, 1)}
         try:
             out = fn(state, deps) if takes_deps else fn(state)
         except Exception as exc:

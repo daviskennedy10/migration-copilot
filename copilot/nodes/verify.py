@@ -46,7 +46,8 @@ def verify(state: CopilotState, deps: Deps) -> dict:
     attempt = state.get("retry_count", 0) + 1
     out: dict = {
         "verify_passed": False,
-        "failures": [*state.get("failures", []), feedback_from_evidence(ev, attempt)],
+        "failures": [*state.get("failures", []), feedback_from_evidence(ev, attempt).model_copy(update={
+            "round": state.get("human_rounds", 0) + 1, "overall": state.get("overall_attempt") or attempt})],
         "retry_count": attempt,
     }
     if attempt > deps.settings.max_retries:

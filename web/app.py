@@ -106,7 +106,8 @@ def create_app(service: RunService | None = None, users: dict[str, str] | None =
         return {"run_id": run_id, "request": view.row.request, "status": view.status, "error": view.error,
                 "payload": view.payload, "plan": dump("plan"), "approval": dump("approval"),
                 "apply_result": dump("apply_result"), "report": v.get("report"),
-                "memory_context": v.get("memory_context", []), "retry_count": v.get("retry_count", 0),
+                "memory_context": v.get("memory_context", []), "retry_count": v.get("retry_count", 0), "overall_attempt": v.get("overall_attempt", 0),
+                "human_rounds": v.get("human_rounds", 0),
                 "failures": [f.model_dump(mode="json") for f in v.get("failures", [])]}
 
     @router.get("/runs/{run_id}", response_class=HTMLResponse)
