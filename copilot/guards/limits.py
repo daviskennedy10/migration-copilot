@@ -59,8 +59,10 @@ class PostgresRateLimiter:
         with self._conn() as conn:
             conn.execute("""CREATE TABLE IF NOT EXISTS copilot_run_starts (
                 id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-                username text NOT NULL, started_at timestamptz NOT NULL DEFAULT now());
-                CREATE INDEX IF NOT EXISTS copilot_run_starts_user ON copilot_run_starts (username, started_at)""")
+                username text NOT NULL, started_at timestamptz NOT NULL DEFAULT now())""")
+            # Separate execute: the app's pool prepares statements, one command each.
+            conn.execute("CREATE INDEX IF NOT EXISTS copilot_run_starts_user "
+                         "ON copilot_run_starts (username, started_at)")
 
     @contextmanager
     def _conn(self) -> Iterator[psycopg.Connection]:

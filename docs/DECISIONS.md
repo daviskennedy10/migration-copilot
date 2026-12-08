@@ -122,7 +122,7 @@ One short entry per decision, newest last.
   `dump_sql` is a full data copy: fine for the demo, and a known limit for large targets
   (PRD: data fidelity). pg_dump's `CREATE SCHEMA x;` becomes `IF NOT EXISTS` so the dump
   loads into a sandbox that already has public.
-- **FR15 memory is not loaded yet**; `memory_context` is empty.
+- ~~FR15 memory is not loaded yet~~ (superseded 2026-12-08: see "FR15 memory" below).
 - **No model name is hard-coded.** It comes from `GEMINI_MODEL` and is checked with
   `scripts/smoke_llm.py --list-models` (PRD: verify before coding).
 - **The LLM trace never contains prompt text**, only its hash, because prompts carry the
@@ -284,3 +284,40 @@ One short entry per decision, newest last.
   set them to NULL, because Generate rewrote the SQL under a stale plan. The Plan prompt
   now says to rewrite steps and assumptions from scratch after a policy rejection. Cost:
   one extra LLM call per policy block. The shared budget is unchanged.
+
+## 2026-12-08 · FR15 memory: ledger and lessons
+
+- **Plain SQL, no embeddings.** Lessons carry `tables text[]`; retrieval is
+  `tables && <focus tables>` (GIN index), newest first, at most 5. The focus tables are
+  those named in the request plus those the final SQL touched. Reason: the domain keys on
+  table names, the result is explainable, and there is no vector service to run.
+- **Two trust levels, chosen by who wrote the text (memory-poisoning defence).** A lesson
+  reaches every later run on its tables, so a poisoned lesson is a persistent injection.
+  - `source=approver`: the authenticated approver's own words from reject_with_feedback,
+    stored verbatim and shown in a TRUSTED `<approver-lessons>` block.
+  - `source=retry`: written only when a retried run was then *applied*. The text is built
+    by `retry_lesson_text()` from structured fields only (SQLSTATE plus its name, the
+    statement kind from the parse tree, table names, the statement kinds of the fix). No
+    Postgres message, SQL text, row data or LLM summary is stored, so text an attacker
+    controls (row values, trigger `RAISE` messages) cannot enter memory. These lessons
+    are still loaded as UNTRUSTED data, as a second layer. A test plants an injection in
+    the error message and checks that it is not stored.
+  - Cost: retry lessons are terse ("ALTER TABLE ADD CONSTRAINT failed with SQLSTATE 23503
+    ...; the fix ran UPDATE, then ALTER TABLE ADD CONSTRAINT") and carry no "why".
+- **Ledger: one row per run that reaches Record** (upsert on run_id), including rejected,
+  blocked and over-budget runs. `outcome` is the apply outcome when apply ran, otherwise
+  run_status.
+- Weakness: an approver can poison memory on purpose, because their words are trusted.
+  Lessons cannot yet be edited or expired except by SQL.
+
+## 2026-12-08 · Guardrail 6: rate limit and token budget
+
+- **Rate limit:** 10 new runs per sliding hour per authenticated user, counted in
+  `copilot_run_starts` in copilot_meta, so a restart does not reset it. Count and insert
+  happen in one transaction under `pg_advisory_xact_lock(user)`, so parallel submits
+  cannot exceed the limit. A refused submit returns 429, creates no run, and is not counted.
+  Decisions (approve/reject) are not rate limited.
+- **Token budget:** Plan and Generate add up tokens; the call that crosses
+  MAX_TOKENS_PER_RUN marks `token_budget_exceeded` and the routers after Plan and
+  Generate send the run to Record. The check happens after the call, so a run can exceed
+  the budget by at most one call's worth of tokens.

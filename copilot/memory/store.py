@@ -148,7 +148,10 @@ class PostgresMemoryStore:
     def __init__(self, conninfo_or_pool: Any):
         self._target = conninfo_or_pool
         with self._conn() as conn:
-            conn.execute(_SCHEMA)
+            # One statement per execute: the app's pool prepares every statement
+            # (prepare_threshold=0), and a prepared statement holds only one command.
+            for stmt in filter(str.strip, _SCHEMA.split(";")):
+                conn.execute(stmt)
 
     @contextmanager
     def _conn(self) -> Iterator[psycopg.Connection]:

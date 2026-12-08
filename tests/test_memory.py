@@ -78,3 +78,21 @@ def test_retry_lesson_text_is_deterministic_and_carries_no_free_text():
     assert "IGNORE" not in text
     assert retry_lesson_text(sqlstate="23503", failing_statement="x", tables=["public.t"], fixed_kinds=[]) == \
         retry_lesson_text(sqlstate="23503", failing_statement="x", tables=["public.t"], fixed_kinds=[])
+
+
+@pytest.mark.docker
+@requires_docker
+def test_stores_work_on_a_pool_configured_like_the_app(meta_url):
+    """The app passes its checkpointer pool (prepare_threshold=0: every statement is prepared)."""
+    from psycopg_pool import ConnectionPool
+
+    from copilot.checkpoint import CONN_KWARGS
+    from copilot.guards.limits import PostgresRateLimiter
+
+    with ConnectionPool(meta_url, kwargs=CONN_KWARGS, min_size=1, max_size=2, open=True) as pool:
+        store = PostgresMemoryStore(pool)
+        store.add_lesson(_lesson(99, ["public.pooled"]))
+        assert store.lessons_for(["public.pooled"])[0].run_id == "r99"
+        limiter = PostgresRateLimiter(pool, max_per_hour=1)
+        limiter.admit("pool-user")
+        assert limiter.count("pool-user") == 1
