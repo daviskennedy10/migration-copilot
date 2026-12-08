@@ -21,26 +21,6 @@ from tests.test_sandbox import requires_docker
 pytestmark = pytest.mark.docker
 
 
-@pytest.fixture(scope="module")
-def meta_url():
-    client = docker.from_env()
-    container = client.containers.run(
-        "postgres:16", name=f"copilot-meta-test-{uuid.uuid4().hex[:8]}", detach=True,
-        environment={"POSTGRES_PASSWORD": "meta-test-pw", "POSTGRES_DB": "copilot_meta"},
-        ports={"5432/tcp": ("127.0.0.1", None)},
-    )
-    try:
-        deadline = time.monotonic() + 60
-        while container.exec_run(["pg_isready", "-h", "127.0.0.1", "-q"]).exit_code != 0:
-            assert time.monotonic() < deadline, "meta test container not ready"
-            time.sleep(0.5)
-        container.reload()
-        port = container.ports["5432/tcp"][0]["HostPort"]
-        yield f"postgresql://postgres:meta-test-pw@127.0.0.1:{port}/copilot_meta"
-    finally:
-        container.remove(force=True, v=True)
-
-
 @requires_docker
 def test_paused_run_resumes_on_a_new_connection_and_graph(meta_url, tmp_path, caplog):
     run_id = uuid.uuid4().hex

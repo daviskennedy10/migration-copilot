@@ -15,6 +15,7 @@ from copilot.config import Settings
 from copilot.deps import Deps
 from copilot.graph import build_graph
 from copilot.llm import FakeLLM
+from copilot.memory.store import InMemoryStore
 from copilot.policy.functions import ALLOWED_FUNCTIONS
 from copilot.sandbox.runner import SandboxEvidence, SqlResult
 from copilot.state import SchemaSnapshot
@@ -81,7 +82,8 @@ FAILED_23502 = SandboxEvidence(success=False, failed_step="up", up_result=SqlRes
     failing_statement="ALTER TABLE orders ALTER COLUMN status SET NOT NULL;"))
 
 
-def _run_deps(tmp_path, responses, *, prove=None, statuses=TRAP_STATUSES, max_retries=3):
+def _run_deps(tmp_path, responses, *, prove=None, statuses=TRAP_STATUSES, max_retries=3, memory=None,
+              max_tokens=200_000):
     store = ArtifactStore(tmp_path / "artifacts")
     snapshot = SchemaSnapshot(
         dump_ref=store.put(_trap_dump(statuses)),
@@ -91,13 +93,15 @@ def _run_deps(tmp_path, responses, *, prove=None, statuses=TRAP_STATUSES, max_re
         sample_rows={"public.orders": [{"id": str(i), "status": s, "total": f"{i}.00"}
                                        for i, s in enumerate(statuses[:5], start=1)]},
     )
-    settings = Settings(_env_file=None, max_retries=max_retries, sandbox_mem_limit="512m")
+    settings = Settings(_env_file=None, max_retries=max_retries, sandbox_mem_limit="512m",
+                        max_tokens_per_run=max_tokens)
     llm = FakeLLM(responses)
     tracer = Tracer(tmp_path / "trace.jsonl")
     # Apply's drift check always "finds" a different schema here, so fake runs that
     # reach apply stop before any write connection is attempted.
     deps = Deps(settings, llm=llm, prove=prove, take_snapshot=lambda s, store=None: snapshot,
-                store=store, tracer=tracer, schema_hash_now=lambda s: "schema-changed-in-tests")
+                store=store, tracer=tracer, schema_hash_now=lambda s: "schema-changed-in-tests",
+                memory=memory if memory is not None else InMemoryStore())
     return deps, llm
 
 

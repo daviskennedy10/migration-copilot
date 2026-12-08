@@ -26,11 +26,13 @@ class Deps:
         store: ArtifactStore | None = None,
         tracer: Tracer | None = None,
         schema_hash_now: Callable[..., str] | None = None,
+        memory: Any = None,
     ):
         self.settings = settings or get_settings()
         self._llm, self._prove, self._take_snapshot = llm, prove, take_snapshot
         self._store, self._tracer = store, tracer
         self._schema_hash_now = schema_hash_now
+        self._memory = memory
 
     @property
     def llm(self) -> LLM:
@@ -65,6 +67,15 @@ class Deps:
 
             self._schema_hash_now = current_schema_hash
         return self._schema_hash_now
+
+    @property
+    def memory(self) -> Any:
+        """FR15 ledger and lessons (copilot.memory.store.MemoryStore) in copilot_meta."""
+        if self._memory is None:
+            from copilot.memory.store import PostgresMemoryStore
+
+            self._memory = PostgresMemoryStore(self.settings.meta_database_url.get_secret_value())
+        return self._memory
 
     @property
     def store(self) -> ArtifactStore:

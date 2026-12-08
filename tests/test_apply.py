@@ -205,6 +205,7 @@ from copilot.artifacts import ArtifactStore  # noqa: E402
 from copilot.checkpoint import serializer  # noqa: E402
 from copilot.graph import build_graph  # noqa: E402
 from copilot.llm import FakeLLM  # noqa: E402
+from copilot.memory.store import InMemoryStore  # noqa: E402
 from tests.test_loop import FakeProve, PASSED, _plan, _sql  # noqa: E402
 
 
@@ -216,7 +217,7 @@ def test_full_run_applies_and_never_puts_the_write_url_in_state_or_prompts(fresh
     llm = FakeLLM([_plan(("no nulls", "SELECT count(*) = 0 FROM orders WHERE status IS NULL")), _sql(UP, DOWN)])
     tracer = Tracer(tmp_path / "trace.jsonl")
     deps = Deps(fresh.settings, llm=llm, prove=FakeProve([PASSED]), store=store, tracer=tracer,
-                take_snapshot=lambda s, store=None: snapshot)
+                take_snapshot=lambda s, store=None: snapshot, memory=InMemoryStore())
     saver = InMemorySaver(serde=serializer())
     graph = build_graph(checkpointer=saver, deps=deps)
     config = {"configurable": {"thread_id": "scan"}}

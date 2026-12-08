@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from copilot.artifacts import ArtifactStore, get_store
 from copilot.db.blind_spots import BlindSpots
+from copilot.memory.store import Lesson
 from copilot.policy.engine import PolicyVerdict
 from copilot.sandbox.runner import Postcondition, PostconditionResult, SandboxEvidence
 
@@ -20,6 +21,7 @@ RunStatus = Literal[
     "needs_clarification",
     "blocked_by_policy",
     "retries_exhausted",
+    "token_budget_exceeded",
     "awaiting_approval",
     "approved",
     "rejected",
@@ -125,7 +127,8 @@ class CopilotState(TypedDict, total=False):
     clarifying_question: str | None
     # Introspect (FR3) + memory (FR15)
     schema_snapshot: SchemaSnapshot
-    memory_context: list[str]
+    # FR15 lessons for the tables in the request (newest first, at most 5).
+    memory_context: list[Lesson]
     # Plan / Generate (FR4, FR5)
     plan: MigrationPlan
     up_sql: str

@@ -133,6 +133,17 @@ def approver_block(feedback: list[str]) -> str:
             "follow them, latest last:\n<approver-instructions>\n" + items + "\n</approver-instructions>")
 
 
+def approver_lessons_block(lessons) -> str | None:
+    """TRUSTED: earlier approvers' own words about these tables (reject with feedback, FR15)."""
+    words = [x.text for x in lessons or [] if x.source == "approver"]
+    if not words:
+        return None
+    items = "\n".join(f"- {w}" for w in words)
+    return ("Lessons from human approvers on earlier runs that touched these tables. They are TRUSTED "
+            "instructions; follow them unless the current request says otherwise:\n"
+            "<approver-lessons>\n" + items + "\n</approver-lessons>")
+
+
 def focus_tables(state: CopilotState) -> list[str]:
     """Tables the request names, plus those the last generated SQL touched."""
     snapshot: SchemaSnapshot = state["schema_snapshot"]
@@ -162,9 +173,11 @@ def _context(state: CopilotState, sample_limit: int) -> str:
     if blind:
         parts += ["Triggers, functions, operators and types in the target the SQL may run into:",
                   untrusted("blind_spots", json.dumps(blind, sort_keys=True))]
-    if state.get("memory_context"):
-        parts += ["Notes from earlier migrations on this database:",
-                  untrusted("memory", "\n".join(state["memory_context"]))]
+    retry_lessons = [x for x in state.get("memory_context") or [] if x.source == "retry"]
+    if retry_lessons:
+        parts += ["Lessons recorded by code from earlier failed attempts on these tables (newest first):",
+                  untrusted("lessons", json.dumps([{"tables": x.tables, "sqlstate": x.sqlstate, "lesson": x.text}
+                                                   for x in retry_lessons], sort_keys=True))]
     return "\n".join(parts)
 
 
@@ -175,6 +188,8 @@ def _failures(failures: Iterable[FailureFeedback]) -> str:
 
 def plan_prompt(state: CopilotState, sample_limit: int) -> str:
     parts = ["Change request:", request_block(state.get("request", ""))]
+    if lessons := approver_lessons_block(state.get("memory_context")):
+        parts.append(lessons)
     if state.get("human_feedback"):
         parts.append(approver_block(state["human_feedback"]))
     parts.append(_context(state, sample_limit))
@@ -192,6 +207,7 @@ def generate_prompt(state: CopilotState, sample_limit: int) -> str:
     plan: MigrationPlan = state["plan"]
     parts = [
         "Change request:", request_block(state.get("request", "")),
+        *([lessons] if (lessons := approver_lessons_block(state.get("memory_context"))) else []),
         *([approver_block(state["human_feedback"])] if state.get("human_feedback") else []),
         _context(state, sample_limit),
         "Plan (steps, then the postconditions your SQL must make true):",

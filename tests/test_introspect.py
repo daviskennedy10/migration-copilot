@@ -6,6 +6,7 @@ import pytest
 from copilot.artifacts import ArtifactStore, sha256_text
 from copilot.db.blind_spots import BlindSpots
 from copilot.deps import Deps
+from copilot.memory.store import InMemoryStore
 from copilot.db.introspect import take_snapshot
 from copilot.db.roles import readonly
 from copilot.nodes import introspect as introspect_module
@@ -113,7 +114,7 @@ def test_no_dumper_containers_left_behind(snapshot):
 @requires_prod_local
 def test_introspect_node_builds_snapshot_with_blind_spots(tmp_path):
     settings = _host_settings().model_copy(update={"artifact_dir": str(tmp_path)})
-    deps = Deps(settings=settings)
+    deps = Deps(settings=settings, memory=InMemoryStore())
     import psycopg
 
     with psycopg.connect(settings.prod_write_url.get_secret_value(), autocommit=True) as w:
