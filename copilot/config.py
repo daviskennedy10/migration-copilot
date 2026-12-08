@@ -49,6 +49,9 @@ class Settings(BaseSettings):
     sandbox_statement_timeout_ms: int = 30_000
     sandbox_ready_timeout_s: int = 60
 
+    # Web basic auth (FR10, FR11): "name:password,name2:password2". Empty locks the UI.
+    approver_users: SecretStr = SecretStr("")
+
     # Apply (FR14).
     apply_lock_timeout_ms: int = 5_000
     apply_statement_timeout_ms: int = 60_000

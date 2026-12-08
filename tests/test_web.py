@@ -22,7 +22,8 @@ def make_client(tmp_path):
     def make(responses, prove=None):
         deps, llm = _run_deps(tmp_path, responses, prove=prove or FakeProve([PASSED] * 4))
         service = RunService(build_graph(checkpointer=InMemorySaver(), deps=deps), MemoryRunIndex())
-        client = TestClient(create_app(service))
+        client = TestClient(create_app(service, users={"ada": "pw"}))
+        client.auth = ("ada", "pw")
         client.__enter__()
         return client, service, deps
     return make

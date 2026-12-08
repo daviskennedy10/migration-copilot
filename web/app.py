@@ -17,11 +17,12 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import BackgroundTasks, FastAPI, Form, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
 from copilot.runs import AWAITING, RUNNING, RunService
+from web.auth import parse_users, require_user
 
 TEMPLATES = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 
@@ -37,7 +38,8 @@ def _default_service():
     return RunService(build_graph(checkpointer=saver, deps=Deps()), PostgresRunIndex(pool)), pool
 
 
-def create_app(service: RunService | None = None) -> FastAPI:
+def create_app(service: RunService | None = None, users: dict[str, str] | None = None) -> FastAPI:
+    """users: name -> password; default from APPROVER_USERS. No users locks every route but /healthz."""
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         pool = None
@@ -50,6 +52,13 @@ def create_app(service: RunService | None = None) -> FastAPI:
             pool.close()
 
     app = FastAPI(title="Migration Copilot", lifespan=lifespan)
+    if users is None:
+        from copilot.config import get_settings
+
+        users = parse_users(get_settings().approver_users.get_secret_value())
+    app.state.users = users
+    # Every route on this router needs a valid user; /healthz stays open for the liveness probe.
+    router = APIRouter(dependencies=[Depends(require_user)])
 
     def svc(request: Request) -> RunService:
         return request.app.state.service
@@ -59,15 +68,15 @@ def create_app(service: RunService | None = None) -> FastAPI:
         """Liveness probe for Compose."""
         return {"status": "ok"}
 
-    @app.get("/", include_in_schema=False)
+    @router.get("/", include_in_schema=False)
     def root() -> RedirectResponse:
         return RedirectResponse("/runs", status_code=303)
 
-    @app.get("/runs", response_class=HTMLResponse)
-    def list_runs(request: Request):
-        return TEMPLATES.TemplateResponse(request, "runs.html", {"runs": svc(request).list()})
+    @router.get("/runs", response_class=HTMLResponse)
+    def list_runs(request: Request, user: str = Depends(require_user)):
+        return TEMPLATES.TemplateResponse(request, "runs.html", {"runs": svc(request).list(), "user": user})
 
-    @app.post("/runs")
+    @router.post("/runs")
     def create_run(request: Request, background: BackgroundTasks, text: str = Form(""),
                    allow_destructive: bool = Form(False)):
         service = svc(request)
@@ -75,15 +84,15 @@ def create_app(service: RunService | None = None) -> FastAPI:
         background.add_task(service.execute, run_id)
         return RedirectResponse(f"/runs/{run_id}", status_code=303)
 
-    @app.get("/runs/{run_id}", response_class=HTMLResponse)
-    def show_run(request: Request, run_id: str):
+    @router.get("/runs/{run_id}", response_class=HTMLResponse)
+    def show_run(request: Request, run_id: str, user: str = Depends(require_user)):
         view = svc(request).view(run_id)
         if view is None:
             raise HTTPException(404, "no such run")
         return TEMPLATES.TemplateResponse(request, "run.html", {"run": view, "AWAITING": AWAITING,
-                                                                "RUNNING": RUNNING})
+                                                                "RUNNING": RUNNING, "user": user})
 
-    @app.get("/runs/{run_id}/status", response_class=HTMLResponse)
+    @router.get("/runs/{run_id}/status", response_class=HTMLResponse)
     def run_status(request: Request, run_id: str, seen: str = ""):
         view = svc(request).view(run_id)
         if view is None:
@@ -92,21 +101,24 @@ def create_app(service: RunService | None = None) -> FastAPI:
             return Response(headers={"HX-Refresh": "true"})  # status changed: reload the page
         return TEMPLATES.TemplateResponse(request, "_status.html", {"run": view, "RUNNING": RUNNING})
 
-    @app.post("/runs/{run_id}/decision")
+    @router.post("/runs/{run_id}/decision")
     def decide(request: Request, run_id: str, background: BackgroundTasks,
-               action: str = Form(...), approver: str = Form(""), feedback: str = Form(""),
-               typed_phrase: str = Form(""), approved_hash: str = Form("")):
+               action: str = Form(""), feedback: str = Form(""),
+               typed_phrase: str = Form(""), approved_hash: str = Form(""),
+               user: str = Depends(require_user)):
         service = svc(request)
         if service.view(run_id) is None:
             raise HTTPException(404, "no such run")
         refusal = service.claim_decision(run_id)
         if refusal:
             raise HTTPException(409, refusal)
-        decision = {"action": action, "approver": approver, "feedback": feedback,
+        # The approver is the authenticated user; any "approver" form field is ignored.
+        decision = {"action": action, "approver": user, "feedback": feedback,
                     "typed_phrase": typed_phrase or None, "approved_hash": approved_hash or None}
         background.add_task(service.resume, run_id, decision)
         return RedirectResponse(f"/runs/{run_id}", status_code=303)
 
+    app.include_router(router)
     return app
 
 

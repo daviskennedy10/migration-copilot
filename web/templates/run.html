@@ -116,7 +116,7 @@
   <form class="decision" method="post" action="/runs/{{ run.row.run_id }}/decision">
     <fieldset>
       <input type="hidden" name="approved_hash" value="{{ p.sql_hash }}">
-      <label>Your name <input type="text" name="approver" required></label>
+      <p>Signed in as <strong>{{ user }}</strong>. Your decision is recorded under this name.</p>
       {% if p.elevated %}
       <p><label>Type exactly <strong>{{ p.required_phrase }}</strong> to approve this destructive change
         <input type="text" name="typed_phrase" autocomplete="off"></label></p>
