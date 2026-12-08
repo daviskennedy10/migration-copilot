@@ -8,23 +8,28 @@ approval (PRD: Guardrails, last paragraph).
     START -> intake
     intake    -> END (clarifying question)            | introspect     FR2
     introspect -> plan -> generate -> policy
-    policy    -> record (forbidden)                   | sandbox        FR6
+    policy    -> sandbox (pass) | generate (blocked, budget left) | record (budget spent)   FR6, FR8
     sandbox   -> verify
     verify    -> approval (pass) | plan (retry) | record (budget spent)   FR8
     approval  -> apply | plan (reject with feedback) | record (reject)   FR11
     apply     -> record -> END
 """
 
+import inspect
+import time
+from functools import partial
+
 from langgraph.graph import END, START, StateGraph
 
 from copilot.config import get_settings
+from copilot.deps import Deps
 from copilot.nodes.apply import apply
 from copilot.nodes.approval import approval
 from copilot.nodes.generate import generate
 from copilot.nodes.intake import intake
 from copilot.nodes.introspect import introspect
 from copilot.nodes.plan import plan
-from copilot.nodes.policy import policy
+from copilot.nodes.policy import blocking_findings, policy
 from copilot.nodes.record import record
 from copilot.nodes.sandbox import sandbox
 from copilot.nodes.verify import verify
@@ -49,12 +54,20 @@ def route_after_intake(state: CopilotState) -> str:
     return "end" if state.get("clarifying_question") else "introspect"
 
 
-def route_after_policy(state: CopilotState) -> str:
-    """FR6: forbidden in up or down SQL ends the run; a missing verdict fails closed."""
-    verdicts = (state.get("policy_verdict"), state.get("down_policy_verdict"))
-    if any(v is None or v.risk == "forbidden" for v in verdicts):
+def route_after_policy(state: CopilotState, max_retries: int | None = None) -> str:
+    """FR6/FR8: clean SQL -> sandbox; blocked -> generate while budget lasts; else record.
+
+    Blocking findings are recomputed from the verdicts here, not read from a
+    flag, so a missing verdict fails closed. retry_count already includes this
+    attempt's failure (the policy node incremented it), like route_after_verify.
+    """
+    up, down = state.get("policy_verdict"), state.get("down_policy_verdict")
+    if up is None or down is None:
         return "record"
-    return "sandbox"
+    if not blocking_findings(up, down):
+        return "sandbox"
+    budget = get_settings().max_retries if max_retries is None else max_retries
+    return "generate" if state.get("retry_count", 0) <= budget else "record"
 
 
 def route_after_verify(state: CopilotState, max_retries: int | None = None) -> str:
@@ -77,25 +90,71 @@ def route_after_approval(state: CopilotState) -> str:
     return {"approve": "apply", "reject_with_feedback": "plan"}.get(decision.action, "record")
 
 
-def build_graph(checkpointer=None):
-    """FR9 (checkpointer injected by caller) + the fixed edge set above."""
+def _outcome(name: str, out: dict) -> str:
+    if name == "policy":
+        return "pass" if out.get("policy_passed") else "blocked"
+    if name == "sandbox":
+        return "pass" if out["sandbox_evidence"].success else "fail"
+    if name == "verify":
+        return "pass" if out.get("verify_passed") else "fail"
+    if name == "intake" and out.get("clarifying_question"):
+        return "clarify"
+    return "ok"
+
+
+def _traced(name: str, fn, deps: Deps):
+    """FR16: one JSON trace line per node transition (node, attempt, outcome, tokens, ms)."""
+    takes_deps = len(inspect.signature(fn).parameters) > 1
+
+    def node(state: CopilotState) -> dict:
+        started = time.perf_counter()
+        tokens_before = state.get("tokens_used", 0)
+        fields = {"run_id": state.get("run_id"), "node": name, "attempt": state.get("retry_count", 0) + 1}
+        try:
+            out = fn(state, deps) if takes_deps else fn(state)
+        except Exception as exc:
+            deps.tracer.emit("node", **fields, outcome="error", tokens=0,
+                             ms=round((time.perf_counter() - started) * 1000), error=type(exc).__name__)
+            raise
+        fields["run_id"] = fields["run_id"] or out.get("run_id")
+        deps.tracer.emit("node", **fields, outcome=_outcome(name, out),
+                         tokens=out.get("tokens_used", tokens_before) - tokens_before,
+                         ms=round((time.perf_counter() - started) * 1000))
+        return out
+
+    node.__name__ = name
+    return node
+
+
+def build_graph(checkpointer=None, deps: Deps | None = None, interrupt_before: list[str] | None = None):
+    """FR9 (checkpointer injected by caller) + the fixed edge set above.
+
+    `deps` carries the LLM, sandbox, artifact store and tracer; tests pass a
+    FakeLLM. Services are created lazily, so building needs no API key.
+    """
+    deps = deps or Deps()
+    budget = deps.settings.max_retries
     g = StateGraph(CopilotState)
     for name, fn in NODES.items():
-        g.add_node(name, fn)
+        g.add_node(name, _traced(name, fn, deps))
 
     g.add_edge(START, "intake")
     g.add_conditional_edges("intake", route_after_intake, {"end": END, "introspect": "introspect"})
     g.add_edge("introspect", "plan")
     g.add_edge("plan", "generate")
     g.add_edge("generate", "policy")
-    g.add_conditional_edges("policy", route_after_policy, {"record": "record", "sandbox": "sandbox"})
+    g.add_conditional_edges(
+        "policy", partial(route_after_policy, max_retries=budget),
+        {"record": "record", "sandbox": "sandbox", "generate": "generate"},
+    )
     g.add_edge("sandbox", "verify")
     g.add_conditional_edges(
-        "verify", route_after_verify, {"approval": "approval", "plan": "plan", "record": "record"}
+        "verify", partial(route_after_verify, max_retries=budget),
+        {"approval": "approval", "plan": "plan", "record": "record"},
     )
     g.add_conditional_edges(
         "approval", route_after_approval, {"apply": "apply", "plan": "plan", "record": "record"}
     )
     g.add_edge("apply", "record")
     g.add_edge("record", END)
-    return g.compile(checkpointer=checkpointer)
+    return g.compile(checkpointer=checkpointer, interrupt_before=interrupt_before)

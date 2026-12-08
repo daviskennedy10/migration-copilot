@@ -58,14 +58,26 @@ class MigrationPlan(BaseModel):
 
 
 class FailureFeedback(BaseModel):
-    """FR8: structured failure handed back to Plan."""
+    """FR8: one structured failure of one attempt, fed back into the next prompt.
+
+    source "policy": the engine blocked the SQL (routes back to Generate).
+    source "sandbox": Postgres or a postcondition said no (routes back to Plan).
+    Messages and statements here are untrusted text (Postgres errors can carry
+    attacker data, PRD ATK3); prompts quote them in delimited blocks only.
+    """
 
     attempt: int
-    step: str  # e.g. "up", "postconditions", "down", "schema_compare", "reup"
+    source: Literal["policy", "sandbox"]
+    # policy: "policy"; sandbox: load|plan|up|postconditions|down|schema_compare|reup
+    step: str
+    script: Literal["up", "down"] | None = None
+    category: str | None = None  # policy: forbidden | destructive
+    reason: str = ""  # policy: the engine's reason text
     sqlstate: str | None = None
     message: str = ""
+    detail: str | None = None
     failing_statement: str | None = None
-    failed_postcondition: str | None = None
+    failed_postconditions: list[str] = Field(default_factory=list)
 
 
 class ApprovalDecision(BaseModel):
@@ -85,6 +97,7 @@ class ApplyResult(BaseModel):
 
 class CopilotState(TypedDict, total=False):
     # Intake (FR1, FR2)
+    run_id: str
     database_id: str
     request: str
     clarifying_question: str | None
@@ -98,14 +111,20 @@ class CopilotState(TypedDict, total=False):
     # Policy (FR6): the engine's verdict for each script
     policy_verdict: PolicyVerdict
     down_policy_verdict: PolicyVerdict
+    policy_passed: bool
     # Sandbox / Verify (FR7, FR8)
     sandbox_evidence: SandboxEvidence
     verify_passed: bool
     failures: list[FailureFeedback]
+    # Failed attempts so far, policy and sandbox together (one budget, FR8).
     retry_count: int
+    # LLM tokens spent in this run (FR16; guardrail 6 input).
+    tokens_used: int
     # Approval (FR9-FR12)
     sql_hash: str
     approval: ApprovalDecision
     # Apply / Record (FR13-FR15)
     apply_result: ApplyResult
     run_status: RunStatus
+    # Plain-text end-of-run summary written by Record.
+    report: str

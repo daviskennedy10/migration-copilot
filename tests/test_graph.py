@@ -12,6 +12,7 @@ EXPECTED_EDGES = {
     ("introspect", "plan"),
     ("plan", "generate"),
     ("generate", "policy"),
+    ("policy", "generate"),
     ("policy", "record"),
     ("policy", "sandbox"),
     ("sandbox", "verify"),
@@ -57,10 +58,10 @@ def test_missing_decision_never_reaches_apply():
 
 
 def test_stub_nodes_name_their_fr():
-    from copilot.nodes.verify import verify
+    from copilot.nodes.approval import approval
 
-    with pytest.raises(NotImplementedError, match="FR8"):
-        verify({})
+    with pytest.raises(NotImplementedError, match="FR9"):
+        approval({})
 
 
 # --------------------------------------------------------------------------
@@ -71,7 +72,14 @@ from copilot.db.blind_spots import BlindSpots, FunctionInfo  # noqa: E402
 from copilot.graph import route_after_policy  # noqa: E402
 from copilot.nodes.policy import policy, shadowed_functions  # noqa: E402
 from copilot.policy.engine import PolicyVerdict, check  # noqa: E402
+from copilot.config import Settings  # noqa: E402
+from copilot.deps import Deps  # noqa: E402
 from copilot.state import SchemaSnapshot  # noqa: E402
+from copilot.trace import Tracer  # noqa: E402
+
+
+def _deps() -> Deps:
+    return Deps(Settings(_env_file=None, max_retries=3), tracer=Tracer(None))
 
 
 def _fn(name: str, shadows: bool) -> FunctionInfo:
@@ -97,39 +105,55 @@ def test_shadowed_functions_come_from_blind_spots():
 
 
 def test_policy_node_checks_up_and_down_with_shadowed_set():
+    deps = _deps()
     out = policy({
         "schema_snapshot": _snapshot(_fn("lower", True)),
         "up_sql": "UPDATE orders SET note = lower(note) WHERE id = 1",
         "down_sql": "UPDATE orders SET note = note WHERE id = 1",
-    })
+    }, deps)
     assert out["policy_verdict"].risk == "forbidden"
     assert out["down_policy_verdict"].risk == "risky"
-    assert out["run_status"] == "blocked_by_policy"
+    assert out["policy_passed"] is False
+    [fb] = out["failures"]
+    assert (fb.source, fb.script, fb.category, fb.attempt) == ("policy", "up", "forbidden", 1)
+    assert "lower" in fb.reason
+    assert [line["event"] for line in deps.tracer.lines] == ["policy_block"]
+    assert "run_status" not in out  # budget left: back to generate, not the end of the run
 
 
-def test_policy_node_passes_destructive_on_to_sandbox():
-    """Destructive is decided at approval (human checkbox), not here; only forbidden ends the run."""
+def test_policy_node_sends_destructive_up_back_to_generate():
+    """Destructive up SQL is not allowed at all; it becomes feedback like forbidden SQL."""
     out = policy({
         "schema_snapshot": _snapshot(),
         "up_sql": "ALTER TABLE orders DROP COLUMN legacy",
         "down_sql": "ALTER TABLE orders ADD COLUMN legacy text",
-    })
+    }, _deps())
     assert out["policy_verdict"].risk == "destructive"
-    assert "run_status" not in out
-    assert route_after_policy(out) == "sandbox"
+    assert out["failures"][0].category == "destructive"
+    assert route_after_policy(out, max_retries=3) == "generate"
+
+
+def test_policy_budget_spent_sets_status():
+    out = policy({"schema_snapshot": _snapshot(), "retry_count": 3,
+                  "up_sql": "GRANT ALL ON t TO public", "down_sql": "ALTER TABLE t DROP COLUMN c"}, _deps())
+    assert out["retry_count"] == 4
+    assert out["run_status"] == "blocked_by_policy"
+    assert route_after_policy(out, max_retries=3) == "record"
 
 
 @pytest.mark.parametrize(
-    "up, down, expected",
+    "up, down, retry_count, expected",
     [
-        ("ALTER TABLE t ADD COLUMN c int", "ALTER TABLE t DROP COLUMN c", "sandbox"),
-        ("GRANT ALL ON t TO public", "ALTER TABLE t DROP COLUMN c", "record"),
-        ("ALTER TABLE t ADD COLUMN c int", "DO $$ BEGIN END $$", "record"),
+        ("ALTER TABLE t ADD COLUMN c int", "ALTER TABLE t DROP COLUMN c", 0, "sandbox"),
+        ("GRANT ALL ON t TO public", "ALTER TABLE t DROP COLUMN c", 1, "generate"),
+        ("ALTER TABLE t ADD COLUMN c int", "DO $$ BEGIN END $$", 3, "generate"),
+        ("ALTER TABLE t ADD COLUMN c int", "DO $$ BEGIN END $$", 4, "record"),
+        ("ALTER TABLE t DROP COLUMN c", "ALTER TABLE t ADD COLUMN c int", 1, "generate"),
     ],
 )
-def test_route_after_policy(up, down, expected):
-    state = {"policy_verdict": check(up), "down_policy_verdict": check(down)}
-    assert route_after_policy(state) == expected
+def test_route_after_policy(up, down, retry_count, expected):
+    state = {"policy_verdict": check(up), "down_policy_verdict": check(down), "retry_count": retry_count}
+    assert route_after_policy(state, max_retries=3) == expected
 
 
 def test_route_after_policy_fails_closed_without_verdicts():
