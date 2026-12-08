@@ -28,6 +28,20 @@
     {% else %}<p>None declared.</p>{% endif %}
   </div>
 
+  <h2>Values this migration writes</h2>
+  <p class="help">Read directly from the SQL by code, not from the copilot's description: every value it puts into
+  existing or new rows, and which rows (the values in the WHERE condition). Check that each one is real.</p>
+  {% if p.written_values %}
+  <table>
+    <tr><th>Table</th><th>Column</th><th>Value written</th><th>For rows where…</th></tr>
+    {% for w in p.written_values %}
+    <tr><td>{{ w.table }}</td><td>{{ w.column }}</td><td><code class="flag">{{ w.value }}</code>
+      {% if w.row %}<span class="help">(new row {{ w.row }})</span>{% endif %}</td>
+      <td>{% if w.command == "INSERT" %}new row{% elif w.where_literals %}values {{ w.where_literals|join(", ") }} appear in the condition{% else %}<span class="flag">no literal in the condition</span>{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+  {% else %}<p>This migration writes no literal values.</p>{% endif %}
+
   <h2>The plan</h2>
   <ol>{% for s in p.plan_steps %}<li>{{ s }}</li>{% endfor %}</ol>
 

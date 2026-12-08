@@ -51,6 +51,7 @@ def test_submit_runs_to_the_approval_page(make_client):
     assert "NULL statuses become" in page
     assert "Checks the copilot promised" in page and "Can it be undone?" in page
     assert "UPDATE orders SET status" in page
+    assert "Values this migration writes" in page and "&#39;pending&#39;" in page
     listing = client.get("/runs").text
     assert run_id in listing and "awaiting approval" in listing
 

@@ -21,6 +21,7 @@ from pydantic import BaseModel, ValidationError
 from copilot.db.blind_spots import BlindSpots
 from copilot.sandbox.runner import DmlEffect, Postcondition, PostconditionResult
 from copilot.state import ApprovalDecision, CopilotState, FailureFeedback
+from copilot.written_values import WrittenValue, written_values
 
 APPROVE_PHRASE = "I approve destructive changes"
 MAX_HUMAN_ROUNDS = 3
@@ -55,6 +56,7 @@ class ApprovalPayload(BaseModel):
     inserts_literal_data: bool
     assumptions_count: int
     full_table_writes: list[str]
+    written_values: list[WrittenValue]  # computed from up_sql by code
     reversible: bool  # down restored the exact schema and up ran again
     touched_tables: list[str]
     blind_spots: BlindSpots
@@ -96,6 +98,7 @@ def build_payload(state: CopilotState) -> ApprovalPayload:
         inserts_literal_data=ev.inserts_literal_data,
         assumptions_count=ev.assumptions_count,
         full_table_writes=ev.full_table_writes,
+        written_values=written_values(state["up_sql"]),
         reversible=bool(ev.schema_matches_after_down and ev.reup_result and ev.reup_result.success),
         touched_tables=touched,
         blind_spots=state["schema_snapshot"].blind_spots.for_tables(touched),

@@ -51,9 +51,10 @@ def test_payload_has_everything_the_approver_needs(tmp_path):
     assert payload["risk"] == "risky" and payload["elevated"] is False
     for key in ("schema_change", "postcondition_results", "dml_effects", "touches_all_rows",
                 "inserts_literal_data", "assumptions_count", "reversible", "blind_spots",
-                "touched_tables", "retry_history", "human_rounds"):
+                "touched_tables", "retry_history", "human_rounds", "written_values"):
         assert key in payload, key
     assert payload["touched_tables"] == ["public.orders"]
+    assert [(w["column"], w["value"]) for w in payload["written_values"]] == [("status", "'pending'")]
     assert graph.get_state(config).next == ("approval",)
 
 
