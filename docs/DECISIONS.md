@@ -130,3 +130,60 @@ One short entry per decision, newest last.
   billed. Cache hits are logged with `cached: true` so cost reports can exclude them.
 - **Retries are our own, not the SDK's,** so attempts are counted in the trace and tests
   can drive them. Only 408, 429, 5xx and transport errors are retried.
+
+## 2026-12-07 · Self-correction loop (FR4, FR5, FR7, FR8, FR16)
+
+- **The dump is out of graph state.** `SchemaSnapshot.dump_ref` is the SHA256 of the
+  schema+data dump in a content-addressed store (`copilot/artifacts.py`, files under
+  `ARTIFACT_DIR`, a named volume in Compose). `load_dump()` re-hashes on read and refuses a
+  mismatch. Reason: checkpoints copy state after every node (FR9), and prompts must never
+  see the dump. Introspect keeps at most 5 sample rows per table, values as text, cut at
+  200 characters.
+- **prod_local has its own Compose network.** The pg_dump helper joins only networks on
+  which a container answers to the target hostname, so it cannot reach copilot_meta
+  (verified in the app container: `copilot_meta` does not resolve there).
+- **Prompts contain** the request, normalized schema text, row counts, blind spots and
+  sample rows for the tables in focus (named in the request or touched by the last SQL),
+  the plan, and structured failures. Database text, Postgres errors and earlier LLM output
+  sit inside `<untrusted-data>` blocks whose id is a hash of their content (the content
+  cannot forge its own closing marker; prompts stay cacheable). This reduces injection
+  success and is NOT a guardrail; the code comments say so. The request itself is not
+  marked untrusted: it is the task.
+- **Policy routing changed (owner's instruction; differs from the PRD).** The PRD says
+  forbidden ends the run and destructive needs elevated approval. Now any forbidden
+  finding, or a destructive finding in UP SQL, becomes `FailureFeedback` and goes back to
+  Generate (same plan). Destructive changes are therefore not possible at all: ATK4 and
+  the "should block" eval tasks will end `blocked_by_policy` after the budget, not
+  "escalated". **Destructive in DOWN SQL is allowed**, because the rollback of ADD COLUMN
+  or CREATE TABLE is a DROP; otherwise no additive migration could pass. The sandbox's
+  schema comparison is the check that down drops only what up created.
+- **One budget for policy and sandbox failures:** 1 attempt plus `MAX_RETRIES` (3) retries,
+  i.e. at most 4 generations, the semantics `route_after_verify` already had. Every failed
+  attempt increments `retry_count`; the run ends in Record with a plain-text report and
+  `blocked_by_policy` or `retries_exhausted`. Nothing is applied.
+- **Postconditions must be one SELECT** with no data-modifying WITH; the sandbox node
+  checks this with pglast before starting a container, and a plan with none fails as step
+  `plan`. Unparseable LLM output is not a crash: an empty plan or empty SQL fails the
+  normal way and costs one retry.
+- **Rows affected per DML statement** come from psql command tags of the first up run,
+  paired with the parsed statements in order (no pairing if the counts disagree). An
+  UPDATE or DELETE that hits every row of a non-empty table is listed in
+  `full_table_writes`. It is a flag for the approver, not a failure: a backfill of a new
+  column legitimately touches every row.
+- **Tracing:** every node writes one JSON line (run_id, node, attempt, outcome, tokens,
+  ms) to `TRACE_PATH`; every policy block writes its own `policy_block` line (category,
+  reason, script, statement index); Record writes `run_end`. Services (LLM, sandbox,
+  store, tracer) are injected through `copilot/deps.py`; unit tests use FakeLLM.
+- **Intake and Record are minimal.** Intake: FR1 empty/length checks and counters (no FR2
+  ambiguity check, no rate limit). Record: report and `run_end` only (no FR15 ledger).
+- **Prompt fix after the first live run.** "Every UPDATE has a WHERE that references a
+  column" taught the model to write `WHERE id IS NOT NULL` / `id > 0`, the known
+  tautology gap in the policy. The prompt now asks for the exact rows and forbids
+  always-true filters, and says not to invent substitutes for missing tables.
+- **Live results (gemini-3.5-flash-lite, 2026-12-07, `evals/results/demo_trap_2026-12-07.txt`):**
+  NOT NULL passed on the first attempt (the sample rows show the NULLs). FK with orphans:
+  23503 twice, passed on attempt 3 by reassigning orphan items to order 1. Missing table:
+  42P01, then passed by creating `customer_regions` with invented values. **Both
+  "successes" are semantically wrong and pass every check**; the only signal is the
+  rows-affected evidence (2 of 9, and 5 of 5 flagged). Known limitation (PRD: semantic
+  intent); the approver and FR2 clarification are the intended backstops.
