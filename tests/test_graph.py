@@ -11,6 +11,8 @@ EXPECTED_EDGES = {
     ("intake", "introspect"),
     ("introspect", "plan"),
     ("plan", "generate"),
+    ("plan", "record"),
+    ("generate", "record"),
     ("generate", "policy"),
     ("policy", "plan"),
     ("policy", "record"),

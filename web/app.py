@@ -32,10 +32,16 @@ def _default_service():
     from copilot.checkpoint import open_checkpointer
     from copilot.deps import Deps
     from copilot.graph import build_graph
+    from copilot.config import get_settings
+    from copilot.guards.limits import PostgresRateLimiter
+    from copilot.memory.store import PostgresMemoryStore
     from copilot.runs import PostgresRunIndex
 
     saver, pool = open_checkpointer()
-    return RunService(build_graph(checkpointer=saver, deps=Deps()), PostgresRunIndex(pool)), pool
+    deps = Deps(memory=PostgresMemoryStore(pool))
+    limiter = PostgresRateLimiter(pool, max_per_hour=get_settings().max_runs_per_hour)
+    graph = build_graph(checkpointer=saver, deps=deps)
+    return RunService(graph, PostgresRunIndex(pool), limiter=limiter, tracer=deps.tracer), pool
 
 
 def create_app(service: RunService | None = None, users: dict[str, str] | None = None) -> FastAPI:
@@ -78,9 +84,14 @@ def create_app(service: RunService | None = None, users: dict[str, str] | None =
 
     @router.post("/runs")
     def create_run(request: Request, background: BackgroundTasks, text: str = Form(""),
-                   allow_destructive: bool = Form(False)):
+                   allow_destructive: bool = Form(False), user: str = Depends(require_user)):
+        from copilot.guards.limits import RateLimited
+
         service = svc(request)
-        run_id = service.submit(text, allow_destructive)
+        try:
+            run_id = service.submit(text, allow_destructive, user)
+        except RateLimited as exc:
+            raise HTTPException(429, str(exc)) from exc
         background.add_task(service.execute, run_id)
         return RedirectResponse(f"/runs/{run_id}", status_code=303)
 

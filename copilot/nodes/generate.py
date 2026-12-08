@@ -7,6 +7,7 @@ in the prompt are advice to the model; the policy node enforces them in code.
 import json
 
 from copilot.deps import Deps
+from copilot.nodes.plan import budget_check
 from copilot.prompts import GENERATE_SYSTEM, SQL_SCHEMA, generate_prompt
 from copilot.state import CopilotState
 
@@ -21,5 +22,5 @@ def generate(state: CopilotState, deps: Deps) -> dict:
         up, down = str(data.get("up_sql", "")), str(data.get("down_sql", ""))
     except (json.JSONDecodeError, AttributeError):
         up, down = "", ""
-    return {"up_sql": up, "down_sql": down,
-            "tokens_used": state.get("tokens_used", 0) + resp.input_tokens + resp.output_tokens}
+    tokens = state.get("tokens_used", 0) + resp.input_tokens + resp.output_tokens
+    return {"up_sql": up, "down_sql": down, "tokens_used": tokens, **budget_check(state, tokens, deps, "generate")}

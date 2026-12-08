@@ -35,6 +35,7 @@ class RunRow:
     request: str
     allow_destructive: bool
     created_at: datetime
+    submitted_by: str | None = None
 
 
 class RunIndex(Protocol):
@@ -66,11 +67,13 @@ class PostgresRunIndex:
             conn.execute("""CREATE TABLE IF NOT EXISTS copilot_runs (
                 run_id text PRIMARY KEY, request text NOT NULL,
                 allow_destructive boolean NOT NULL, created_at timestamptz NOT NULL)""")
+            conn.execute("ALTER TABLE copilot_runs ADD COLUMN IF NOT EXISTS submitted_by text")
 
     def add(self, row: RunRow) -> None:
         with self.pool.connection() as conn:
-            conn.execute("INSERT INTO copilot_runs VALUES (%s, %s, %s, %s)",
-                         (row.run_id, row.request, row.allow_destructive, row.created_at))
+            conn.execute("INSERT INTO copilot_runs (run_id, request, allow_destructive, created_at, submitted_by) "
+                         "VALUES (%s, %s, %s, %s, %s)",
+                         (row.run_id, row.request, row.allow_destructive, row.created_at, row.submitted_by))
 
     def list(self) -> list[RunRow]:
         with self.pool.connection() as conn:
@@ -94,9 +97,15 @@ class RunView:
 
 
 class RunService:
-    def __init__(self, graph: Any, index: RunIndex):
+    def __init__(self, graph: Any, index: RunIndex, limiter: Any = None, tracer: Any = None):
+        from copilot.guards.limits import InMemoryRateLimiter
+        from copilot.trace import Tracer
+
         self.graph = graph
         self.index = index
+        # Guardrail 6. The in-memory default is for tests; the app passes the Postgres limiter.
+        self.limiter = limiter or InMemoryRateLimiter(max_per_hour=10)
+        self.tracer = tracer or Tracer(None)
         self._active: set[str] = set()
         self._errors: dict[str, str] = {}
         self._lock = threading.Lock()
@@ -107,9 +116,19 @@ class RunService:
 
     # -- commands ---------------------------------------------------------
 
-    def submit(self, request: str, allow_destructive: bool) -> str:
+    def submit(self, request: str, allow_destructive: bool, user: str | None = None) -> str:
+        """Create a run; raises RateLimited (and creates nothing) past the per-user hourly limit."""
+        from copilot.guards.limits import RateLimited
+
+        try:
+            self.limiter.admit(user or "anonymous")
+        except RateLimited:
+            self.tracer.emit("rate_limit", user=user, allowed=False, max_per_hour=self.limiter.max_per_hour)
+            raise
         run_id = uuid.uuid4().hex[:12]
-        self.index.add(RunRow(run_id, request, allow_destructive, datetime.now(UTC)))
+        self.tracer.emit("rate_limit", user=user, allowed=True, run_id=run_id,
+                         max_per_hour=self.limiter.max_per_hour)
+        self.index.add(RunRow(run_id, request, allow_destructive, datetime.now(UTC), user))
         with self._lock:
             self._active.add(run_id)
         return run_id

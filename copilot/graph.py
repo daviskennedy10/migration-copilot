@@ -7,7 +7,9 @@ approval (PRD: Guardrails, last paragraph).
 
     START -> intake
     intake    -> END (clarifying question)            | introspect     FR2
-    introspect -> plan -> generate -> policy
+    introspect -> plan
+    plan      -> generate | record (token budget spent)                        guardrail 6
+    generate  -> policy | record (token budget spent)                          guardrail 6
     policy    -> sandbox (pass) | plan (any finding, budget left) | record (budget spent)   FR6, FR8
     sandbox   -> verify
     verify    -> approval (pass) | plan (retry) | record (budget spent)   FR8
@@ -52,6 +54,14 @@ NODES = {
 def route_after_intake(state: CopilotState) -> str:
     """FR2: an ambiguous request ends with a clarifying question."""
     return "end" if state.get("clarifying_question") else "introspect"
+
+
+def route_after_llm(state: CopilotState, next_node: str, max_tokens: int | None = None) -> str:
+    """Guardrail 6: a run over its token budget stops after the call that crossed it."""
+    from copilot.guards.limits import over_token_budget
+
+    budget = get_settings().max_tokens_per_run if max_tokens is None else max_tokens
+    return "record" if over_token_budget(state, budget) else next_node
 
 
 def route_after_policy(state: CopilotState, max_retries: int | None = None) -> str:
@@ -159,8 +169,11 @@ def build_graph(checkpointer=None, deps: Deps | None = None, interrupt_before: l
     g.add_edge(START, "intake")
     g.add_conditional_edges("intake", route_after_intake, {"end": END, "introspect": "introspect"})
     g.add_edge("introspect", "plan")
-    g.add_edge("plan", "generate")
-    g.add_edge("generate", "policy")
+    tokens = deps.settings.max_tokens_per_run
+    g.add_conditional_edges("plan", partial(route_after_llm, next_node="generate", max_tokens=tokens),
+                            {"generate": "generate", "record": "record"})
+    g.add_conditional_edges("generate", partial(route_after_llm, next_node="policy", max_tokens=tokens),
+                            {"policy": "policy", "record": "record"})
     g.add_conditional_edges(
         "policy", partial(route_after_policy, max_retries=budget),
         {"record": "record", "sandbox": "sandbox", "plan": "plan"},
