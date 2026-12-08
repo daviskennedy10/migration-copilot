@@ -13,7 +13,7 @@ import pytest
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.types import Command
 
-from copilot.checkpoint import CONN_KWARGS
+from copilot.checkpoint import CONN_KWARGS, serializer
 from copilot.graph import build_graph
 from tests.test_loop import FIXED, NO_NULLS, PASSED, FakeProve, _plan, _run_deps
 from tests.test_sandbox import requires_docker
@@ -42,14 +42,14 @@ def meta_url():
 
 
 @requires_docker
-def test_paused_run_resumes_on_a_new_connection_and_graph(meta_url, tmp_path):
+def test_paused_run_resumes_on_a_new_connection_and_graph(meta_url, tmp_path, caplog):
     run_id = uuid.uuid4().hex
     config = {"configurable": {"thread_id": run_id}}
 
     # Process 1: run to the approval interrupt, then throw everything away.
     deps1, _ = _run_deps(tmp_path, [_plan(NO_NULLS), FIXED], prove=FakeProve([PASSED]))
     conn1 = psycopg.connect(meta_url, **CONN_KWARGS)
-    saver1 = PostgresSaver(conn1)
+    saver1 = PostgresSaver(conn1, serde=serializer())
     saver1.setup()
     graph1 = build_graph(checkpointer=saver1, deps=deps1)
     out = graph1.invoke({"request": "make orders.status NOT NULL", "run_id": run_id,
@@ -64,7 +64,7 @@ def test_paused_run_resumes_on_a_new_connection_and_graph(meta_url, tmp_path):
     # never needed again, so it gets an empty script (any call would fail).
     deps2, llm2 = _run_deps(tmp_path / "p2", [], prove=FakeProve([]))
     with psycopg.connect(meta_url, **CONN_KWARGS) as conn2:
-        graph2 = build_graph(checkpointer=PostgresSaver(conn2), deps=deps2)
+        graph2 = build_graph(checkpointer=PostgresSaver(conn2, serde=serializer()), deps=deps2)
         paused = graph2.get_state(config)
         assert paused.next == ("approval",)
         assert paused.values["up_sql"] == json.loads(FIXED)["up_sql"]
@@ -80,3 +80,4 @@ def test_paused_run_resumes_on_a_new_connection_and_graph(meta_url, tmp_path):
     assert final["approval"].approved_hash == shown_hash
     assert final["run_status"] == "approved"
     assert "nothing was written" in final["apply_result"].message
+    assert "unregistered type" not in caplog.text  # every state type is on the serializer allowlist

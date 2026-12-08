@@ -1,0 +1,42 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ Image migration-copilot-app Built 
+    app is up: http://127.0.0.1:8000/healthz
+
+NOTICE:  table "order_items" does not exist, skipping
+ orphan_rows 
+-------------
+           2
+(1 row)
+
+
+    run page: http://127.0.0.1:8000/runs/45563a3e4f2a   (open it in the browser now)
+
+    status: awaiting approval  ->  show the approval page in the browser
+
+    app restarted; container started at 2026-12-08T06:27:34.504204638Z
+
+    status after restart: awaiting approval
+    http://127.0.0.1:8000/runs/45563a3e4f2a
+
+    status: approved (apply not built yet)
+
+    done

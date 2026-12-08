@@ -187,3 +187,42 @@ One short entry per decision, newest last.
   "successes" are semantically wrong and pass every check**; the only signal is the
   rows-affected evidence (2 of 9, and 5 of 5 flagged). Known limitation (PRD: semantic
   intent); the approver and FR2 clarification are the intended backstops.
+
+## 2026-12-08 · Approval, durable checkpointing, web form (FR9, FR10, FR11)
+
+- **Plans declare `assumptions`** (required): values, defaults or data the request did
+  not state, and irreversible choices. Generate is told never to invent data outside
+  them. Evidence adds `touches_all_rows`, `inserts_literal_data` (an INSERT ... VALUES in
+  up SQL) and `assumptions_count`. In the live FK run the model wrote "orphan order_ids
+  404 and 777 are updated to order_id 1" as an assumption, so the approver now sees the
+  semantic choice the 2026-12-07 run hid.
+- **`allow_destructive` is a run input** from the submission form checkbox or
+  `--allow-destructive`; intake keeps it only if it is exactly `True`. Without it,
+  destructive up SQL goes back to Generate as before. With it, the policy passes it to
+  `check()` and the run is `elevated`; approving an elevated run requires the typed
+  phrase "I approve destructive changes" (exact, outer whitespace ignored). Forbidden
+  is unchanged; the down-script rule is unchanged.
+- **The SQL hash is SHA256(up_sql + NUL + down_sql).** Postgres text cannot contain
+  NUL, so the boundary is unambiguous. The approve decision must carry the hash it was
+  shown; the router sends to apply only when the stored decision's hash equals the hash
+  of the SQL in state. Apply (FR12) will re-check it against what it executes.
+- **Decisions are validated in the node, not the form.** A wrong hash, missing phrase,
+  missing feedback or malformed decision makes the node call `interrupt()` again with
+  the reason, so the run stays paused. The form is only a convenience.
+- **reject_with_feedback** goes to Plan with the feedback in an
+  `<approver-instructions>` block marked TRUSTED, separate from the untrusted-data
+  blocks; `retry_count` resets (fresh budget; history kept). At most 3 rounds; a fourth
+  ends the run as rejected.
+- **Checkpointer: PostgresSaver on copilot_meta, thread_id = run id.** The serializer
+  gets an explicit allowlist of our state types: LangGraph's default accepts any class
+  with a warning and says it will block unregistered types in a future version, which
+  would break resuming every paused run.
+- **Run status is derived from the checkpoint,** not stored: an interrupt means
+  "awaiting approval"; a run executing in this process is "running"; an unfinished run
+  that is not executing is "failed" (for example a restart mid-loop: only the approval
+  pause is designed to survive a restart; resuming mid-loop runs is not built). A small
+  `copilot_runs` table lists runs. "approved (apply not built yet)" is shown while apply
+  is a stub; the stub now returns "nothing was written" instead of raising.
+- **No authentication on the web app.** The approver name is typed, not verified; the
+  app is bound to 127.0.0.1. Known limitation for the demo; a real deployment needs
+  login before approve means anything.
