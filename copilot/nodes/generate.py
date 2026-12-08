@@ -16,7 +16,8 @@ def generate(state: CopilotState, deps: Deps) -> dict:
     """FR5: up_sql and down_sql. Unparseable output becomes empty SQL, which the policy
     engine forbids (empty script), so it routes back here as feedback."""
     resp = deps.llm.generate(generate_prompt(state, deps.settings.prompt_sample_rows),
-                             system=GENERATE_SYSTEM, node="generate", json_schema=SQL_SCHEMA)
+                             system=GENERATE_SYSTEM, node="generate", json_schema=SQL_SCHEMA,
+                             temperature=deps.settings.llm_temperature)
     try:
         data = json.loads(resp.text)
         up, down = str(data.get("up_sql", "")), str(data.get("down_sql", ""))

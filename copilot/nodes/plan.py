@@ -16,7 +16,8 @@ def plan(state: CopilotState, deps: Deps) -> dict:
     """FR4: steps + postconditions. Unparseable output becomes an empty plan, which the
     sandbox node rejects ("plan has no postconditions"), so it costs a retry, not a crash."""
     resp = deps.llm.generate(plan_prompt(state, deps.settings.prompt_sample_rows), system=PLAN_SYSTEM,
-                             node="plan", json_schema=PLAN_SCHEMA)
+                             node="plan", json_schema=PLAN_SCHEMA,
+                             temperature=deps.settings.llm_temperature)
     try:
         new_plan = MigrationPlan.model_validate_json(resp.text)
     except ValidationError:

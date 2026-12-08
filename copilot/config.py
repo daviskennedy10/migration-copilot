@@ -17,6 +17,10 @@ class Settings(BaseSettings):
     gemini_model: str = ""
     # Disk cache keyed by request hash, and the JSONL call trace (FR16).
     llm_cache_dir: str = ".llm_cache"
+    # Eval knobs: temperature for Plan/Generate, and a salt mixed into the cache key
+    # so repeated eval runs are independent samples (empty = unsalted, as before).
+    llm_temperature: float = 0.0
+    llm_cache_salt: str = ""
     llm_trace_path: str = "evals/results/llm_calls.jsonl"
     llm_max_attempts: int = 5
     llm_backoff_base_s: float = 1.0

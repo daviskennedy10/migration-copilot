@@ -57,9 +57,12 @@ class LLM(Protocol):
                  json_schema: dict | None = None, temperature: float = 0.0) -> LLMResponse: ...
 
 
-def request_hash(*, model: str, system: str, prompt: str, json_schema: dict | None, temperature: float) -> str:
+def request_hash(*, model: str, system: str, prompt: str, json_schema: dict | None, temperature: float,
+                 salt: str = "") -> str:
     payload = {"model": model, "system": system, "prompt": prompt, "json_schema": json_schema,
                "temperature": temperature}
+    if salt:  # eval runs salt with the run index so repeats are independent samples
+        payload["salt"] = salt
     return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
@@ -76,6 +79,7 @@ class BaseLLM:
         max_attempts: int = 5,
         backoff_base_s: float = 1.0,
         backoff_max_s: float = 30.0,
+        cache_salt: str = "",
         sleep: Callable[[float], None] = time.sleep,
         jitter: Callable[[], float] = random.random,
         clock: Callable[[], float] = time.perf_counter,
@@ -85,6 +89,7 @@ class BaseLLM:
         self.max_attempts = max_attempts
         self.backoff_base_s = backoff_base_s
         self.backoff_max_s = backoff_max_s
+        self.cache_salt = cache_salt
         self._sleep, self._jitter, self._clock = sleep, jitter, clock
 
     # Subclasses implement these two.
@@ -98,7 +103,7 @@ class BaseLLM:
     def generate(self, prompt: str, *, system: str = "", node: str = "",
                  json_schema: dict | None = None, temperature: float = 0.0) -> LLMResponse:
         key = request_hash(model=self.model, system=system, prompt=prompt,
-                           json_schema=json_schema, temperature=temperature)
+                           json_schema=json_schema, temperature=temperature, salt=self.cache_salt)
         started = self._clock()
         cached = self._cache_get(key)
         if cached is not None:
@@ -220,6 +225,7 @@ class GeminiLLM(BaseLLM):
         kwargs.setdefault("max_attempts", settings.llm_max_attempts)
         kwargs.setdefault("backoff_base_s", settings.llm_backoff_base_s)
         kwargs.setdefault("backoff_max_s", settings.llm_backoff_max_s)
+        kwargs.setdefault("cache_salt", settings.llm_cache_salt)
         super().__init__(**kwargs)
         self.model = settings.gemini_model
         if client is None:
