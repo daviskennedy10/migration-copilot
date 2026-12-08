@@ -64,8 +64,8 @@ def test_approve_through_the_form(make_client):
                     follow_redirects=False)
     assert r.status_code == 303
     page = client.get(f"/runs/{run_id}").text
-    assert "approved (apply not built yet)" in page
-    assert "nothing was written" in page and h in page
+    # The fake target "drifted", so apply refuses; the page says so plainly.
+    assert "failed" in page and "Not applied (aborted drift)" in page and h in page
 
 
 def test_reject_with_feedback_through_the_form_replans(make_client):
@@ -89,7 +89,7 @@ def test_elevated_run_shows_the_phrase_and_refuses_without_it(make_client):
     assert "awaiting approval" in page and "was not accepted" in page
     client.post(f"/runs/{run_id}/decision", data={"action": "approve", "approver": "Ada", "approved_hash": h,
                                                   "typed_phrase": APPROVE_PHRASE})
-    assert "approved (apply not built yet)" in client.get(f"/runs/{run_id}").text
+    assert "Not applied (aborted drift)" in client.get(f"/runs/{run_id}").text
 
 
 def test_decision_on_a_finished_run_is_refused(make_client):

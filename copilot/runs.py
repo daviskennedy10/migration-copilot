@@ -4,7 +4,7 @@ Status is derived from the checkpoint (the source of truth), not stored, so a
 restart cannot leave a stale status behind:
 - an interrupt waiting          -> "awaiting approval"
 - executing in this process     -> "running"
-- finished: applied / rejected / approved (apply not built yet) / failed
+- finished: applied / rejected / failed (policy, retries, or apply refused / rolled back)
 - unfinished, not executing     -> "failed" (stopped mid-run, e.g. a restart
   during the loop; only the approval pause is designed to survive restarts)
 
@@ -23,10 +23,10 @@ from typing import Any, Protocol
 
 from langgraph.types import Command
 
-RUNNING, AWAITING, APPLIED, APPROVED, REJECTED, FAILED = (
-    "running", "awaiting approval", "applied", "approved (apply not built yet)", "rejected", "failed")
+RUNNING, AWAITING, APPLIED, REJECTED, FAILED = ("running", "awaiting approval", "applied", "rejected", "failed")
 
-_FINAL = {"applied": APPLIED, "approved": APPROVED, "rejected": REJECTED}
+# Anything else that finished (blocked_by_policy, retries_exhausted, apply_failed, ...) is "failed".
+_FINAL = {"applied": APPLIED, "rejected": REJECTED}
 
 
 @dataclass

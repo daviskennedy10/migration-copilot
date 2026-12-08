@@ -10,6 +10,9 @@ from copilot.state import CopilotState, FailureFeedback
 _STATUS_TEXT = {
     "blocked_by_policy": "Blocked by policy: every attempt contained SQL the policy engine does not allow.",
     "retries_exhausted": "Failed: the retry budget ran out before the sandbox accepted a migration.",
+    "applied": "Applied to production: committed, and every postcondition was true on production.",
+    "apply_failed": "Approved, but not applied: the apply step refused or rolled back.",
+    "rejected": "Rejected by the approver.",
 }
 
 
@@ -23,9 +26,14 @@ def _line(f: FailureFeedback) -> str:
 
 def build_report(state: CopilotState) -> str:
     status = state.get("run_status", "running")
-    lines = [_STATUS_TEXT.get(status, f"Run ended with status {status}."), "Nothing was applied."
-             if status != "applied" else "Applied.", f"Attempts: {state.get('retry_count', 0)}",
-             "Failures:"]
+    lines = [_STATUS_TEXT.get(status, f"Run ended with status {status}.")]
+    if status != "applied":
+        lines.append("Nothing was applied.")
+    result = state.get("apply_result")
+    if result is not None:
+        lines.append(f"Apply: {result.outcome}: {result.reason}"
+                     + (f" [SQLSTATE {result.sqlstate}]" if result.sqlstate else ""))
+    lines += [f"Attempts: {state.get('retry_count', 0)}", "Failures:"]
     lines += [f"  {_line(f)}" for f in state.get("failures", [])] or ["  none"]
     return "\n".join(lines)
 

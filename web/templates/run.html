@@ -156,7 +156,34 @@
     {{ v["approval"].decided_at }}{% if v["approval"].approved_hash %}, SQL fingerprint
     <code>{{ v["approval"].approved_hash }}</code>{% endif %}.</p>
   {% endif %}
-  {% if v.get("apply_result") %}<p><strong>Apply:</strong> {{ v["apply_result"].message }}</p>{% endif %}
+  {% set r = v.get("apply_result") %}
+  {% if r %}
+  <h2>Result on the real database</h2>
+  {% if r.outcome == "applied" %}
+    <p class="ok">Applied. The change was committed, and every check was true on the real database.</p>
+  {% else %}
+    <p class="flag">Not applied ({{ r.outcome.replace("_", " ") }}). Nothing was changed.</p>
+  {% endif %}
+  <p class="help">{{ {"applied": "Committed in one transaction.",
+      "aborted_hash": "The SQL did not match the fingerprint that was approved, so it was refused.",
+      "aborted_phrase": "A destructive change was approved without the confirmation phrase, so it was refused.",
+      "aborted_drift": "The real database changed after the test run, so the test evidence was out of date.",
+      "rolled_back": "The change ran but something failed, so the whole transaction was undone."}[r.outcome] }}</p>
+  <ul>
+    <li>Reason: {{ r.reason }}{% if r.sqlstate %} <code>{{ r.sqlstate }}</code>{% endif %}</li>
+    {% if r.failing_statement %}<li>Statement: <code>{{ r.failing_statement }}</code></li>{% endif %}
+    <li>Statements run: {{ r.statements_run }} · lock timeout {{ r.lock_timeout_ms }} ms ·
+      statement timeout {{ r.statement_timeout_ms }} ms</li>
+    <li>Schema fingerprint tested: <code>{{ r.schema_hash_expected[:16] }}</code>
+      {% if r.schema_hash_found %}· found at apply time: <code>{{ r.schema_hash_found[:16] }}</code>{% endif %}</li>
+    <li>Finished: {{ r.finished_at }}</li>
+  </ul>
+  {% if r.postconditions %}
+  <table><tr><th>Check on the real database</th><th>Result</th></tr>
+    {% for p2 in r.postconditions %}<tr><td>{{ p2.name }}</td><td>{% if p2.passed %}<span class="ok">true</span>{% else %}<span class="flag">false {{ p2.error or "" }}</span>{% endif %}</td></tr>{% endfor %}
+  </table>
+  {% endif %}
+  {% endif %}
   {% if v.get("report") %}<h2>Report</h2><pre>{{ v["report"] }}</pre>{% endif %}
   {% if v.get("up_sql") %}<h2>Last SQL</h2><pre>{{ v["up_sql"] }}</pre>{% endif %}
 {% endif %}
