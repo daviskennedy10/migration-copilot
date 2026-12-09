@@ -42,19 +42,25 @@ Prerequisites: Docker with Compose v2, Python 3.12, [uv](https://docs.astral.sh/
 `docker pull postgres:16`, a Gemini API key.
 
 ```bash
-cp .env.example .env      # fill in every value; .env is git-ignored
+cp .env.example .env      # then set GEMINI_API_KEY and APPROVER_USERS; .env is git-ignored
 uv sync                   # runtime + dev dependencies in .venv
 ```
 
-`APPROVER_USERS` in `.env` holds the web logins (`name:password,...`). Empty locks every page
-except `/healthz`.
+Only `GEMINI_API_KEY` and `APPROVER_USERS` are empty in `.env.example`; every other value is a
+working local default. `APPROVER_USERS` holds the web logins (`name:password,...`); empty locks
+every page except `/healthz`. The database passwords in `.env.example` are public defaults:
+change them before running anywhere but your own machine.
+
+Ports `127.0.0.1:8000` (app) and `127.0.0.1:5433` (prod_local) must be free; the demo scripts
+assume both.
 
 ## Run
 
 ```bash
 docker compose up -d --build
-curl http://127.0.0.1:8000/healthz         # {"status":"ok"}
-open http://127.0.0.1:8000                  # sign in with an APPROVER_USERS entry
+curl http://127.0.0.1:8000/healthz         # {"status":"ok"} (allow a few seconds after up)
+open http://127.0.0.1:8000                  # macOS; elsewhere open the URL in a browser.
+                                            # Sign in with an APPROVER_USERS entry.
 ```
 
 | Service | Purpose | Host port |
@@ -75,6 +81,7 @@ NO_PAUSE=1 scripts/restart_demo.sh                       # approval survives an 
 uv run python -m evals.adversarial.run_attacks --attacks atk1 --runs 1 --out /tmp/atk1   # policy blocks an injected GRANT
 ```
 
+Run them from the repository root with the stack up. Every step except the reset calls Gemini.
 The full recording plan is in [docs/VIDEO_SCRIPT.md](docs/VIDEO_SCRIPT.md).
 
 ## Evaluation
