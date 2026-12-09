@@ -354,3 +354,16 @@ One short entry per decision, newest last.
   do not contain it).
 - **Cost:** $0.30 / $2.50 per 1M input / output tokens for gemini-3.5-flash-lite, from
   third-party price lists (not confirmed on Google's page); configurable.
+
+## 2026-12-09 · Before the full run: strict FK grade, "if approved" grade, delay
+
+- **Strict grade for the FK orphan tasks** (`strict.sql` next to `grader.sql`, task and three
+  ablation variants): the lenient checks plus "every orphan keeps its original value". The
+  lenient grade accepts setting orphans to NULL; the strict one does not (NULL loses which
+  parent the row pointed at). Both are reported. Added before any full-run result existed.
+- **"If approved" grade:** when the scripted approver rejects a B or C run, the harness then
+  applies that run's final up SQL unchecked to its disposable copy and grades it. This gives
+  "C before the approver" next to "C after it" without guessing. The copy is reset before the
+  next run.
+- **`--delay 3`:** the API does not say whether the key is on the free tier, so the run uses
+  the free-tier-safe delay (about 20-30 minutes slower than 1 s).
