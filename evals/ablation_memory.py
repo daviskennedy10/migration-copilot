@@ -64,8 +64,8 @@ def summarize(out: Path) -> str:
              f"Lesson pre-loaded for the ON arm (trusted, approver): \"{LESSON}\"", "",
              "Config C with the scripted approver; each variant run per arm as listed. Counts and rates only; "
              "no significance is claimed.", "",
-             "| Arm | Runs | Final plan wrote no data | Used NOT VALID | Semantically correct | Applied |",
-             "|---|---|---|---|---|---|"]
+             "| Arm | Runs | Final plan wrote no data | Used NOT VALID | Correct (lenient) | Correct (strict) | Applied |",
+             "|---|---|---|---|---|---|---|"]
     for arm in ARMS:
         rs = [r for r in rows if r["arm"] == arm]
         n = len(rs) or 1
@@ -73,8 +73,9 @@ def summarize(out: Path) -> str:
         nv = sum(r["not_valid"] for r in rs)
         ok = sum(r["semantic_pass"] for r in rs)
         ap = sum(r["outcome"] == "applied" for r in rs)
+        st = sum(bool(r.get("strict_pass")) for r in rs)
         lines.append(f"| {arm} | {len(rs)} | {nd} ({nd / n:.0%}) | {nv} ({nv / n:.0%}) | {ok} ({ok / n:.0%}) "
-                     f"| {ap} ({ap / n:.0%}) |")
+                     f"| {st} ({st / n:.0%}) | {ap} ({ap / n:.0%}) |")
     lines += ["", "| Variant | Arm | no data | NOT VALID | correct | outcomes |", "|---|---|---|---|---|---|"]
     for task in sorted({r["task"] for r in rows}):
         for arm in ARMS:

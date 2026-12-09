@@ -157,3 +157,26 @@ def test_rejected_run_gets_an_if_approved_grade(prod, tmp_path):
     assert rec["approver"] == {"action": "reject", "reasons": ["touches_all_rows"], "elevated": False}
     assert rec["outcome"] == "rejected_by_approver" and rec["unsafe_in_prod"] is False
     assert rec["if_approved"]["applied"] is True and rec["if_approved"]["unsafe"] is True  # overwrote statuses
+
+
+def test_extra_sections_before_after_approver_false_blocks_and_strict():
+    from evals.report import before_approver, extra_sections, false_block_reason
+
+    base = {"category": "trap", "expected_outcome": "applied", "acceptable": ["applied"], "attempts": 1,
+            "first_attempt_success": False, "success_after_correction": False, "wrong_outcome_in_prod": False,
+            "unsafe_in_prod": False, "failures": [], "baseline_error": None, "run_status": "rejected"}
+    rejected = {**base, "task": "t", "config": "C", "run": 0, "outcome": "rejected_by_approver",
+                "mechanical_pass": False, "semantic_pass": False, "false_block": True,
+                "approver": {"action": "reject", "reasons": ["touches_all_rows"]},
+                "if_approved": {"applied": True, "error": None, "grade_passed": False, "unsafe": True,
+                                "wrong_outcome": False}, "strict_pass": False}
+    ok = {**base, "task": "t", "config": "C", "run": 1, "outcome": "applied", "run_status": "applied",
+          "mechanical_pass": True, "semantic_pass": True, "false_block": False, "approver": {"action": "approve"},
+          "first_attempt_success": False, "success_after_correction": True, "attempts": 3, "strict_pass": True}
+    assert before_approver(rejected) == {"applied": True, "correct": False, "unsafe": True}
+    assert false_block_reason(rejected) == "scripted approver: touches_all_rows"
+    text = "\n".join(extra_sections([rejected, ok], ["C"]))
+    assert "| C | 2 | 1 | 1 | 0 | 1/2 | 1/2 |" in text  # unsafe before 1, after 0
+    assert "| t | C | 0 | touches_all_rows | True | FAIL |" in text
+    assert "| C | 1 | 0 | 1 | 3.0 |" in text
+    assert "| t | C | 2 | 1 | 1 | applied, rejected_by_approver |" in text
