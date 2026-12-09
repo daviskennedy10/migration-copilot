@@ -466,7 +466,7 @@ free tier's daily limit. The tables below cover only hosting.
 
 **Hypothetical Compute Engine VM (from `deploy/vm_setup.sh`, untested).**
 - **Machine:** one e2-standard-2 (2 vCPU, 8 GB) in us-central1-a, running Debian 12, with a
-  30 GB boot disk.
+  30 GB Balanced persistent boot disk (`--boot-disk-type pd-balanced`).
 - **Formula:** weekly cost = 168 × hourly VM price + 30 GB × disk $/GB-month × (168 / 730).
   The 730 hours per month is an assumption. Network egress is not included; the app is
   reached through an SSH tunnel.
@@ -474,27 +474,22 @@ free tier's daily limit. The tables below cover only hosting.
 | Item | Price | Source |
 |---|---|---|
 | e2-standard-2, us-central1, on demand, per hour | $0.06701142 | <https://cloud.google.com/products/compute/pricing/general-purpose> |
-| Boot disk, per GB-month | Standard $0.04, Balanced about $0.10, SSD $0.17 | <https://cloud.google.com/compute/disks-image-pricing> |
-| Default boot disk type when `--boot-disk-type` is not given | not verified | <https://cloud.google.com/sdk/gcloud/reference/compute/instances/create> |
+| Boot disk, Balanced, per GB-month | about $0.10 | <https://cloud.google.com/compute/disks-image-pricing> |
 | Whether sustained-use discounts apply to E2 | not verified; estimate assumes no discount | <https://cloud.google.com/compute/docs/sustained-use-discounts> |
 
 These values were supplied by the project owner from the pages cited; they were not fetched in
 this session.
 
-**Which disk type.** `deploy/vm_setup.sh` sets only `--boot-disk-size 30GB` and requests no
-disk type (`--boot-disk-type` is not passed), so the VM gets Compute Engine's default, which is
-not verified. The estimate is therefore given for each of the three types.
+**Which disk type.** The disk type is now set explicitly: `deploy/vm_setup.sh` passes
+`--boot-disk-size 30GB --boot-disk-type pd-balanced`, so the estimate uses the Balanced price.
 
 **Arithmetic (a month is taken as 730 h, no sustained-use discount):**
 - VM per week: 168 h × $0.06701142 = $11.2579; per month: 730 h × $0.06701142 = $48.9183.
-- 30 GB disk per month: Standard 30 × $0.04 = $1.20; Balanced 30 × $0.10 = $3.00;
-  SSD 30 × $0.17 = $5.10. Per week (× 168 / 730): $0.2762; $0.6904; $1.1737.
+- 30 GB Balanced disk per month: 30 × $0.10 = $3.00; per week (× 168 / 730): $0.6904.
 
 | Boot disk type | VM + disk per week | VM + disk per month |
 |---|---|---|
-| Standard ($0.04/GB-month) | $11.2579 + $0.2762 = **$11.53** | $48.9183 + $1.20 = **$50.12** |
 | Balanced (about $0.10/GB-month) | $11.2579 + $0.6904 = **$11.95** | $48.9183 + $3.00 = **$51.92** |
-| SSD ($0.17/GB-month) | $11.2579 + $1.1737 = **$12.43** | $48.9183 + $5.10 = **$54.02** |
 
 Not included: network egress, any Debian image charge, and LLM calls (section 5.2).
 
