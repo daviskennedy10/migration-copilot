@@ -180,3 +180,9 @@ def test_extra_sections_before_after_approver_false_blocks_and_strict():
     assert "| t | C | 0 | touches_all_rows | True | FAIL |" in text
     assert "| C | 1 | 0 | 1 | 3.0 |" in text
     assert "| t | C | 2 | 1 | 1 | applied, rejected_by_approver |" in text
+
+
+def test_mean_sd_ignores_not_applicable_values():
+    import math
+    assert all(math.isnan(v) for v in mean_sd([float("nan")] * 3))
+    assert mean_sd([1.0, float("nan"), 0.0]) == (0.5, pytest.approx(0.7071, abs=1e-3))

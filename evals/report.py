@@ -35,6 +35,7 @@ def pct(xs: list[float], q: float) -> float:
 
 
 def mean_sd(xs: list[float]) -> tuple[float, float]:
+    xs = [x for x in xs if not math.isnan(x)]  # a run index where the metric does not apply
     if not xs:
         return float("nan"), float("nan")
     return statistics.fmean(xs), (statistics.stdev(xs) if len(xs) > 1 else 0.0)
