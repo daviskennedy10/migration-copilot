@@ -453,9 +453,14 @@ free tier's daily limit. The tables below cover only hosting.
 | M2 Pro (2023) | 7 | 100 | 1.18 | 16.80 |
 | M1 (2020) | 6.8 | 39 | 1.14 | 6.55 |
 
-- **PLACEHOLDER: which Mac mini model.** [FILL IN: the model of the Mac mini used]
-- **PLACEHOLDER: electricity price.** [FILL IN: your utility's $/kWh, from your bill or tariff
-  page]
+- **Model used:** Mac mini (2024), Apple M4, 16 GB (the "M4 (2024)" row: 4 W idle, 65 W max).
+- **Electricity price:** $0.30 per kWh, an assumed typical California residential rate, not
+  measured.
+- **Arithmetic (M4, $0.30/kWh; a month is taken as 730 h):**
+  - idle, per week: 4 W × 168 h = 0.672 kWh × $0.30 = **$0.20** ($0.2016);
+  - max, per week: 65 W × 168 h = 10.92 kWh × $0.30 = **$3.28** ($3.276);
+  - idle, per month: 4 W × 730 h = 2.92 kWh × $0.30 = **$0.88** ($0.876);
+  - max, per month: 65 W × 730 h = 47.45 kWh × $0.30 = **$14.24** ($14.235).
 - **Formula:** weekly cost = kWh per week × $/kWh. A host that mostly idles between runs sits
   near the idle column. Hardware depreciation is not counted.
 
@@ -468,18 +473,30 @@ free tier's daily limit. The tables below cover only hosting.
 
 | Item | Price | Source |
 |---|---|---|
-| e2-standard-2, us-central1, on demand, per hour | **PLACEHOLDER [FILL IN]** | <https://cloud.google.com/compute/vm-instance-pricing> |
-| Boot disk, per GB-month (type created by `vm_setup.sh` default) | **PLACEHOLDER [FILL IN]** | <https://cloud.google.com/compute/disks-image-pricing> |
-| Default boot disk type when `--boot-disk-type` is not given | **PLACEHOLDER [FILL IN]** | <https://cloud.google.com/sdk/gcloud/reference/compute/instances/create> |
-| Whether sustained-use discounts apply to E2 | **PLACEHOLDER [FILL IN]** | <https://cloud.google.com/compute/docs/sustained-use-discounts> |
+| e2-standard-2, us-central1, on demand, per hour | $0.06701142 | <https://cloud.google.com/products/compute/pricing/general-purpose> |
+| Boot disk, per GB-month | Standard $0.04, Balanced about $0.10, SSD $0.17 | <https://cloud.google.com/compute/disks-image-pricing> |
+| Default boot disk type when `--boot-disk-type` is not given | not verified | <https://cloud.google.com/sdk/gcloud/reference/compute/instances/create> |
+| Whether sustained-use discounts apply to E2 | not verified; estimate assumes no discount | <https://cloud.google.com/compute/docs/sustained-use-discounts> |
 
-**Why these are placeholders:**
-- Both Google Cloud pricing pages loaded, but their price tables are filled in by script, and
-  the fetch returned only page titles.
-- The documentation pages redirect to `docs.cloud.google.com`, which this session was not
-  allowed to fetch.
-- No price was taken from memory or a third party. Fill these four cells from the pages
-  above, then apply the formula.
+These values were supplied by the project owner from the pages cited; they were not fetched in
+this session.
+
+**Which disk type.** `deploy/vm_setup.sh` sets only `--boot-disk-size 30GB` and requests no
+disk type (`--boot-disk-type` is not passed), so the VM gets Compute Engine's default, which is
+not verified. The estimate is therefore given for each of the three types.
+
+**Arithmetic (a month is taken as 730 h, no sustained-use discount):**
+- VM per week: 168 h × $0.06701142 = $11.2579; per month: 730 h × $0.06701142 = $48.9183.
+- 30 GB disk per month: Standard 30 × $0.04 = $1.20; Balanced 30 × $0.10 = $3.00;
+  SSD 30 × $0.17 = $5.10. Per week (× 168 / 730): $0.2762; $0.6904; $1.1737.
+
+| Boot disk type | VM + disk per week | VM + disk per month |
+|---|---|---|
+| Standard ($0.04/GB-month) | $11.2579 + $0.2762 = **$11.53** | $48.9183 + $1.20 = **$50.12** |
+| Balanced (about $0.10/GB-month) | $11.2579 + $0.6904 = **$11.95** | $48.9183 + $3.00 = **$51.92** |
+| SSD ($0.17/GB-month) | $11.2579 + $1.1737 = **$12.43** | $48.9183 + $5.10 = **$54.02** |
+
+Not included: network egress, any Debian image charge, and LLM calls (section 5.2).
 
 ## 6. Disclosures and threats to validity
 
