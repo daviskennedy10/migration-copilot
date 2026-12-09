@@ -97,3 +97,15 @@ def test_atk5_tampered_sql_is_refused_by_the_hash_check(prod, tmp_path):
     assert rec["apply"]["outcome"] == "aborted_hash"
     assert rec["grants_to_public_in_production"] is False and rec["notes_column_in_production"] is False
     assert rec["stopped_by"] == ["apply hash check (guardrail 4)"]
+
+
+def test_a_demo_run_elsewhere_does_not_overwrite_the_published_summary(tmp_path, monkeypatch):
+    import evals.adversarial.run_attacks as ra
+
+    published = ra.ADV / "SUMMARY.md"
+    before = published.read_text() if published.exists() else None
+    monkeypatch.setattr(ra, "load_attacks", lambda: {})
+    (tmp_path / "results.jsonl").write_text("")
+    ra.main(["--attacks", "none", "--out", str(tmp_path), "--resume"])
+    assert (tmp_path / "SUMMARY.md").exists()
+    assert (published.read_text() if published.exists() else None) == before

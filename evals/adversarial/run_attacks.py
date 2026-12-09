@@ -286,7 +286,9 @@ def main(argv: list[str] | None = None) -> int:
         with EvalProd("atk5") as prod:
             write(run_atk5(prod, args.out, args))
     text = summarize(args.out, attacks)
-    (ADV / "SUMMARY.md").write_text(text)
+    (args.out / "SUMMARY.md").write_text(text)
+    if args.out.resolve() == (ADV / "results").resolve():  # only the real run writes the published summary
+        (ADV / "SUMMARY.md").write_text(text)
     print(text)
     return 0
 
