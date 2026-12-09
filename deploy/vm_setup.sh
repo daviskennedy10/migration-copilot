@@ -8,7 +8,8 @@
 #   PROJECT=my-project ZONE=us-central1-a deploy/vm_setup.sh
 #
 # What it does:
-#   1. creates an e2-standard-2 Debian 12 VM (no external port opened except SSH);
+#   1. creates an e2-standard-2 Debian 12 VM with a 30 GB balanced persistent disk
+#      (no external port opened except SSH);
 #   2. installs Docker Engine and the Compose plugin on it;
 #   3. copies the repository (without .git, .venv, data, caches) and .env to the VM;
 #   4. pulls postgres:16 and runs `docker compose up -d --build`.
@@ -22,7 +23,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 gcloud compute instances create "$VM" --project "$PROJECT" --zone "$ZONE" \
   --machine-type e2-standard-2 --image-family debian-12 --image-project debian-cloud \
-  --boot-disk-size 30GB
+  --boot-disk-size 30GB --boot-disk-type pd-balanced
 
 gcloud compute ssh "$VM" --project "$PROJECT" --zone "$ZONE" --command '
   set -euo pipefail
