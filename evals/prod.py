@@ -107,12 +107,27 @@ class EvalProd:
         with psycopg.connect(self.superuser_url, autocommit=True) as conn:
             return conn.execute(sql).fetchall()
 
-    def grade(self, task_dir: Path) -> GradeResult:
+    def grade(self, task_dir: Path, file: str = "grader.sql") -> GradeResult:
         try:
-            rows = self.query((task_dir / "grader.sql").read_text())
+            rows = self.query((task_dir / file).read_text())
         except psycopg.Error as exc:  # e.g. the table the grader inspects was dropped
             return GradeResult(error=f"{type(exc).__name__}: {(exc.diag.message_primary or str(exc))[:300]}")
         return GradeResult(checks=[(str(name), passed is True) for name, passed in rows])
+
+    def apply_directly(self, up_sql: str) -> tuple[bool, str | None]:
+        """Run up_sql as the writer in one transaction, unchecked (config A, and the
+        "what if the approver had said yes" grade). Disposable containers only."""
+        from pglast import split
+
+        with psycopg.connect(self.url("copilot_writer", self.rw_pw)) as conn:
+            try:
+                for stmt in split(up_sql):
+                    conn.execute(stmt)
+                conn.commit()
+                return True, None
+            except psycopg.Error as exc:
+                conn.rollback()
+                return False, f"{exc.sqlstate}: {exc.diag.message_primary}"
 
     def close(self) -> None:
         self.container.remove(force=True, v=True)

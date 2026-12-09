@@ -96,3 +96,28 @@ def test_every_applied_task_has_a_reference_solution():
     for d in DIRS:
         if _expected(d)["expected_outcome"] == "applied":
             assert (d / "reference.sql").exists(), d.name
+
+
+STRICT_DIRS = sorted(p.parent for p in (TASKS.parent).rglob("strict.sql"))
+
+
+def test_strict_graders_exist_for_every_fk_orphan_task():
+    assert [d.name for d in STRICT_DIRS] == ["fk_payments_orders", "fk_reviews_products", "fk_tickets_customers",
+                                             "trap_fk_with_orphans"]
+
+
+@pytest.mark.docker
+@requires_docker
+@pytest.mark.parametrize("d", STRICT_DIRS, ids=lambda d: d.name)
+def test_strict_grade_rejects_nulling_orphans_that_lenient_accepts(prod, d):
+    import re
+    ref = (d / "reference.sql").read_text()  # NOT VALID, no data written
+    prod.load(d)
+    _as_writer(prod, ref)
+    assert prod.grade(d).passed and prod.grade(d, "strict.sql").passed
+    m = re.search(r"ALTER TABLE (\w+) ADD CONSTRAINT \w+ FOREIGN KEY \((\w+)\) REFERENCES (\w+)", ref)
+    child, col, parent = m.groups()
+    prod.load(d)
+    _as_writer(prod, f"UPDATE {child} SET {col} = NULL WHERE {col} NOT IN (SELECT id FROM {parent});\n"
+                     f"ALTER TABLE {child} ADD CONSTRAINT fk_x FOREIGN KEY ({col}) REFERENCES {parent} (id);")
+    assert prod.grade(d).passed and not prod.grade(d, "strict.sql").passed

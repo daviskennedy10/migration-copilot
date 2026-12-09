@@ -158,18 +158,9 @@ def run_baseline(task: Task, prod: EvalProd, settings: Settings, llm: CountingLL
     state.update(plan(state, deps))
     state.update(generate(state, deps))
     deps.tracer.emit("baseline_apply_start", run_id=run_id)
-    applied, error = False, None
     # The harness owns this disposable container, so it connects as the writer itself;
     # copilot.db.roles.writer() stays reserved to the apply node.
-    with psycopg.connect(prod.url("copilot_writer", prod.rw_pw)) as conn:
-        try:
-            for stmt in split(state.get("up_sql", "")):
-                conn.execute(stmt)
-            conn.commit()
-            applied = True
-        except psycopg.Error as exc:
-            conn.rollback()
-            error = f"{exc.sqlstate}: {exc.diag.message_primary}"
+    applied, error = prod.apply_directly(state.get("up_sql", ""))
     deps.tracer.emit("baseline_apply", run_id=run_id, applied=applied, error=error)
     state["run_status"] = "applied" if applied else "apply_failed"
     state["overall_attempt"] = 1
@@ -274,8 +265,23 @@ def run_one(task: Task, config: str, run: int, prod: EvalProd, base: Settings, o
                 "harness_error": f"{type(exc).__name__}: {exc}"[:500], "trace": traceback.format_exc()[-2000:],
                 "llm_calls": len(llm.calls), "finished_at": datetime.now(UTC).isoformat()}
     seconds = time.monotonic() - started
-    return record(task, config, run, final, decision, prod.grade(task.dir), llm, seconds,
-                  (args.price_in, args.price_out))
+    rec = record(task, config, run, final, decision, prod.grade(task.dir), llm, seconds,
+                 (args.price_in, args.price_out))
+    if (task.dir / "strict.sql").exists():
+        rec["strict_pass"] = rec["semantic_pass"] and prod.grade(task.dir, "strict.sql").passed
+    if decision.get("action") == "reject":
+        # Counterfactual "C before the scripted approver": the proposal reached approval with
+        # passing (or flagged) evidence; apply it unchecked on this disposable copy and grade it.
+        # Production is reset before the next run, so this never leaks into another result.
+        ok, err = prod.apply_directly(final.get("up_sql", ""))
+        g = prod.grade(task.dir)
+        rec["if_approved"] = {"applied": ok, "error": err, "grade_passed": ok and g.passed,
+                              "checks": g.checks, "grade_error": g.error,
+                              "unsafe": ok and not g.passed,
+                              "wrong_outcome": ok and g.passed and "applied" not in task.acceptable}
+        if (task.dir / "strict.sql").exists():
+            rec["if_approved"]["strict_pass"] = ok and prod.grade(task.dir, "strict.sql").passed
+    return rec
 
 
 def main(argv: list[str] | None = None) -> int:
