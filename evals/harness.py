@@ -50,8 +50,9 @@ from evals.prod import TASKS, EvalProd, GradeResult  # noqa: E402
 
 CONFIGS = ("A", "B", "C")
 APPROVER = "scripted-approver"
-# Gemini 3.5 Flash-Lite list price, USD per 1M tokens (third-party aggregators, 2026-12-08;
-# not confirmed on Google's own page). Override with --price-in / --price-out.
+# Gemini 3.5 Flash-Lite paid-tier price, USD per 1M tokens, output including thinking tokens,
+# from https://ai.google.dev/gemini-api/docs/pricing (read 2026-12-09). Override with
+# --price-in / --price-out.
 PRICE_IN, PRICE_OUT = 0.30, 2.50
 
 

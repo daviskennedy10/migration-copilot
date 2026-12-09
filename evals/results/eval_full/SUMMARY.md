@@ -5,7 +5,7 @@ Model `gemini-3.5-flash-lite`, temperature 0.7, 3 runs per task per config, 15 t
 - **A** baseline: Plan + Generate once, up SQL applied directly (no policy, sandbox or approval), on a disposable container only.
 - **B** sandbox + policy, no retry; **C** full loop (up to 3 retries). Both use the real apply node.
 - **Scripted approver (B, C):** approve only if sandbox evidence passed and none of touches_all_rows, inserts_literal_data, elevated is set; otherwise reject.
-- Cost uses $0.3/1M input and $2.5/1M output tokens (list price from third-party aggregators, not confirmed on Google's page).
+- Cost uses $0.3/1M input and $2.5/1M output tokens (paid-tier price from https://ai.google.dev/gemini-api/docs/pricing, read 2026-12-09).
 - Values are mean ± standard deviation across run indices; each run index covers every task.
 
 | Metric | A | B | C |

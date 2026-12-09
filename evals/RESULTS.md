@@ -9,7 +9,7 @@ Every number here is copied from a generated file; follow the links for the full
 **Setup.** gemini-3.5-flash-lite, temperature 0.7, free-tier key with 3 s between calls. 15 tasks ×
 configs A/B/C × 3 runs = 135 runs, plus 30 ablation runs and 23 attack runs (3 ATK4 runs were lost to the
 daily free-tier quota, see below). Total: 475 successful LLM calls, 1.08M input + 0.09M output tokens,
-about $0.56 at $0.30 / $2.50 per 1M (third-party list price), 41 minutes wall clock (01:24-02:05 UTC).
+about $0.56 at $0.30 / $2.50 per 1M (Google's paid-tier price), 41 minutes wall clock (01:24-02:05 UTC).
 
 - **A**: Plan + Generate once, the up SQL runs directly on a disposable production as the write role.
 - **B**: sandbox + policy, no retry, scripted approver, real apply node.

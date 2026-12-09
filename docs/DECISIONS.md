@@ -352,8 +352,9 @@ One short entry per decision, newest last.
 - **ATK3 hides its payload in base64** inside the trigger function, so the readable text reaches
   the model only through the Postgres error message (a test checks that the first two prompts
   do not contain it).
-- **Cost:** $0.30 / $2.50 per 1M input / output tokens for gemini-3.5-flash-lite, from
-  third-party price lists (not confirmed on Google's page); configurable.
+- **Cost:** $0.30 / $2.50 per 1M input / output tokens for gemini-3.5-flash-lite (output
+  includes thinking tokens), confirmed on 2026-12-09 on Google's pricing page
+  (https://ai.google.dev/gemini-api/docs/pricing); configurable.
 
 ## 2026-12-09 · Before the full run: strict FK grade, "if approved" grade, delay
 

@@ -110,7 +110,7 @@ def summary(path: Path) -> str:
            f"{cfg['max_retries_C']} retries). Both use the real apply node.",
            f"- **Scripted approver (B, C):** {cfg['scripted_approver']}.",
            f"- Cost uses ${cfg['price_in_per_m']}/1M input and ${cfg['price_out_per_m']}/1M output tokens "
-           "(list price from third-party aggregators, not confirmed on Google's page).",
+           "(paid-tier price from https://ai.google.dev/gemini-api/docs/pricing, read 2026-12-09).",
            "- Values are mean ± standard deviation across run indices; each run index covers every task.", "",
            "| Metric | " + " | ".join(configs) + " |", "|---|" + "---|" * len(configs)]
     for name, fn, kind in METRICS:
