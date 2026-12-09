@@ -7,3 +7,4 @@ evals/results/*.jsonl
 .DS_Store
 .llm_cache/
 data/
+.claude/
