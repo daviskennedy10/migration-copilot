@@ -4,6 +4,8 @@ An LLM proposes a PostgreSQL migration. A disposable Postgres proves it (up, pos
 down, up again). A human approves the exact SQL on that evidence. Only then does a separate
 process with the write role apply exactly what was approved, in one transaction.
 
+**Demo video:** <https://youtu.be/6meAnyseCSM>
+
 CSCI 599 capstone. Requirements: [docs/PRD.md](docs/PRD.md). Design decisions:
 [docs/DECISIONS.md](docs/DECISIONS.md). Known limits: [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
 
