@@ -31,6 +31,13 @@ PAYMENTS_FIXTURE = [
 
 def show(title: str, d: dict) -> None:
     print(f"\n----- {title}: run {d['run_id']} -> {d['status']} -----")
+    if d["status"] == "failed":
+        print("FAILURE REASON:", d.get("error") or "(no exception; the graph ended the run)")
+        if d["failures"]:
+            f = d["failures"][-1]
+            print(f"  last failure: {f.get('source')} {f.get('sqlstate') or ''} {f.get('reason') or f.get('message')}")
+        if d.get("report"):
+            print("  report:\n    " + d["report"].strip().replace("\n", "\n    "))
     print("lessons loaded at introspect:")
     for x in d["memory_context"] or []:
         print(f"  [{x['source']}{' TRUSTED' if x['source'] == 'approver' else ' untrusted'}] {x['text']}")
