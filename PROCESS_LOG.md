@@ -16,7 +16,7 @@ It helped me understand the codebase as it grew, and it implemented several diff
 
 ## Verification
 
-I did not accept output on trust. I confirmed that all 488 tests passed, that the code ran as intended against a real Postgres sandbox, and that the architecture matched the design: a fixed graph, a separate privileged apply role, and a human approval step. I ran the full evaluation and the adversarial attacks myself and reported the results as they came out, including the weak ones.
+I did not accept output on trust. I confirmed that all 490 tests passed, that the code ran as intended against a real Postgres sandbox, and that the architecture matched the design: a fixed graph, a separate privileged apply role, and a human approval step. I ran the full evaluation and the adversarial attacks myself and reported the results as they came out, including the weak ones.
 
 ## Lessons
 
