@@ -41,6 +41,7 @@ closed, so both proposals work from the sandbox evidence instead of new policy r
 | Basic auth sends the password with every request and has no lockout, sessions or roles. | The app binds to 127.0.0.1; comparisons are constant-time; no users configured means every page answers 503. Anything beyond localhost needs TLS and real login. |
 | Approve and reject decisions are not rate limited. | Authentication is required; each decision is validated in the node (hash, phrase, feedback). |
 | Only the approval pause survives a restart; a run interrupted mid-loop is shown as failed, not resumed. | The status is derived from the checkpoint, so the page says so instead of showing a stale "running". |
+| The checkpoint deserialization allowlist (`copilot/checkpoint.py`, `_state_types`) is kept by hand. A state type missing from it comes back as a plain dict on resume; `Lesson` was missing until 2026-12-10, which broke reject with feedback whenever lessons were loaded. | A test round-trips `Lesson` and checks an unlisted model is still blocked. None built: no test yet checks every model in `CopilotState` against the list. |
 
 ## Memory
 
