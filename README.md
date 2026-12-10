@@ -7,6 +7,15 @@ process with the write role apply exactly what was approved, in one transaction.
 CSCI 599 capstone. Requirements: [docs/PRD.md](docs/PRD.md). Design decisions:
 [docs/DECISIONS.md](docs/DECISIONS.md). Known limits: [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
 
+## Originality and attribution
+
+- New application, written from scratch for this capstone (first commit 2026-12-04). It is not an
+  extension of the Assignment 3 Personal Assistant and shares no code with it.
+- No code was copied or adapted from tutorials, repositories or Stack Overflow, so there are no
+  `# Adapted from` comments. Frameworks and libraries (LangGraph, FastAPI, pglast, psycopg,
+  docker-py, the Gemini SDK) are used through their imports. AI assistance is disclosed in
+  [PROCESS_LOG.md](PROCESS_LOG.md).
+
 ## How it works
 
 ```
