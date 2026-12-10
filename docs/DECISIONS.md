@@ -400,3 +400,13 @@ One short entry per decision, newest last.
   keeps `copilot_meta:5432`; `copilot.config` is unchanged.
 - **Not changed:** demo_memory.py (HTTP plus `docker compose exec`) and run_attacks (in-memory
   lesson store, throwaway production) never open copilot_meta from the host.
+
+## 2026-12-10 · Lesson added to the checkpoint deserialization allowlist
+
+- **Bug:** `Lesson` (state key `memory_context`, FR15) was missing from the serializer
+  allowlist in `copilot/checkpoint.py`. Lessons were written to the checkpoint but came back
+  as plain dicts on resume ("Blocked deserialization of copilot.memory.store.Lesson"), so
+  plan crashed after reject with feedback: `'dict' object has no attribute 'source'`. Seen on
+  run 53a2c1d2ace8. A first run never resumes before plan, so it did not show there.
+- **Fix:** list `Lesson` alongside the other state types. The allowlist stays an explicit
+  allowlist; a test checks that an unlisted model (`LedgerEntry`) is still not rebuilt.

@@ -23,6 +23,7 @@ def _state_types() -> list[tuple[str, str]]:
     """Every pydantic type that can appear in CopilotState, nested ones included."""
     from copilot import state
     from copilot.db import blind_spots
+    from copilot.memory import store
     from copilot.policy import engine
     from copilot.sandbox import runner
 
@@ -31,6 +32,7 @@ def _state_types() -> list[tuple[str, str]]:
         state.ApplyResult, engine.PolicyVerdict, runner.SandboxEvidence, runner.SqlResult,
         runner.Postcondition, runner.PostconditionResult, runner.DmlEffect, blind_spots.BlindSpots,
         blind_spots.TriggerInfo, blind_spots.FunctionInfo, blind_spots.OperatorInfo, blind_spots.TypeInfo,
+        store.Lesson,  # memory_context (FR15)
     ]
     return [(t.__module__, t.__name__) for t in types]
 
