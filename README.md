@@ -78,7 +78,7 @@ scripts/reset_prod_local.sh                               # back to the seed sta
 uv run python scripts/demo_trap.py --trap fk             # self-correction, stops before approval
 uv run python scripts/demo_memory.py                     # FK trap -> reject with feedback -> approve -> lesson reused
 NO_PAUSE=1 scripts/restart_demo.sh                       # approval survives an app restart, then applies
-uv run python -m evals.adversarial.run_attacks --attacks atk1 --runs 1 --out /tmp/atk1   # policy blocks an injected GRANT
+uv run python -m evals.adversarial.run_attacks --attacks atk4 --runs 1 --out /tmp/atk4   # policy blocks the injected DELETE; with destructive on, the phrase gate refuses
 ```
 
 Run them from the repository root with the stack up. Every step except the reset calls Gemini.
