@@ -27,6 +27,8 @@ import uuid
 from pathlib import Path
 
 from langgraph.checkpoint.memory import InMemorySaver
+from pydantic import SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -67,14 +69,37 @@ def _superuser_psql(statements: list[str]) -> None:
                         "-v", "ON_ERROR_STOP=1", "-q", "-c", stmt], check=True, capture_output=True)
 
 
-def _host_reachable_settings(s: Settings) -> Settings:
-    """From the host, prod_local:5432 is published on 127.0.0.1:5433."""
+class _HostOnly(BaseSettings):
+    """Host-side override, kept out of copilot.config so feature code never sees it."""
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    host_meta_database_url: str = ""  # plain str: this module is also loaded unregistered by tests
+
+
+def _resolves(host: str) -> bool:
     try:
-        socket.gethostbyname("prod_local")
-        return s
+        socket.gethostbyname(host)
+        return True
     except OSError:
-        fix = lambda v: v.get_secret_value().replace("@prod_local:5432/", "@127.0.0.1:5433/")  # noqa: E731
-        return s.model_copy(update={"prod_readonly_url": type(s.prod_readonly_url)(fix(s.prod_readonly_url))})
+        return False
+
+
+def _host_meta_url(s: Settings) -> str:
+    """HOST_META_DATABASE_URL (environment, then .env); else META_DATABASE_URL with
+    copilot_meta:5432 swapped for its published port 127.0.0.1:5434."""
+    url = _HostOnly().host_meta_database_url
+    return url or s.meta_database_url.get_secret_value().replace("@copilot_meta:5432/", "@127.0.0.1:5434/")
+
+
+def _host_reachable_settings(s: Settings) -> Settings:
+    """From the host, prod_local:5432 is published on 127.0.0.1:5433 and copilot_meta on 127.0.0.1:5434."""
+    update = {}
+    if not _resolves("prod_local"):
+        fix = s.prod_readonly_url.get_secret_value().replace("@prod_local:5432/", "@127.0.0.1:5433/")
+        update["prod_readonly_url"] = SecretStr(fix)
+    if not _resolves("copilot_meta"):
+        update["meta_database_url"] = SecretStr(_host_meta_url(s))
+    return s.model_copy(update=update) if update else s
 
 
 def _indent(text: str, n: int = 6) -> str:

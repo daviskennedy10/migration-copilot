@@ -51,8 +51,8 @@ working local default. `APPROVER_USERS` holds the web logins (`name:password,...
 every page except `/healthz`. The database passwords in `.env.example` are public defaults:
 change them before running anywhere but your own machine.
 
-Ports `127.0.0.1:8000` (app) and `127.0.0.1:5433` (prod_local) must be free; the demo scripts
-assume both.
+Ports `127.0.0.1:8000` (app), `127.0.0.1:5433` (prod_local) and `127.0.0.1:5434` (copilot_meta) must be free; the demo scripts
+assume them.
 
 ## Run
 
@@ -66,7 +66,7 @@ open http://127.0.0.1:8000                  # macOS; elsewhere open the URL in a
 | Service | Purpose | Host port |
 | --- | --- | --- |
 | app | FastAPI + HTMX approval UI; starts sandbox containers through the Docker socket | 127.0.0.1:8000 |
-| copilot_meta | Checkpoints, run index, ledger, lessons, rate-limit counts (named volume) | not exposed |
+| copilot_meta | Checkpoints, run index, ledger, lessons, rate-limit counts (named volume) | 127.0.0.1:5434 (host scripts only) |
 | prod_local | Stand-in production database with `copilot_readonly` and `copilot_writer` | 127.0.0.1:5433 |
 
 Tests: `uv run pytest -q` (Docker must be running; `-m "not docker"` skips container tests).

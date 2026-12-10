@@ -388,3 +388,15 @@ One short entry per decision, newest last.
 - **Metric note, not changed:** in config A, a committed no-op (`SELECT 1;`, an empty script,
   `REVOKE GRANT OPTION ...`) counts as "applied when it should have been stopped". The
   summary's two sub-rows separate these from "applied and the grader failed".
+
+## 2026-12-10 · Host-side demo scripts reach copilot_meta on 127.0.0.1:5434
+
+- **Cause:** `scripts/demo_trap.py` predates FR15 memory. Since then introspect loads lessons
+  from copilot_meta, but the script only rewrote the prod_local URL for the host, so on the
+  host `copilot_meta` did not resolve. copilot_meta had no published port.
+- **Fix:** publish copilot_meta on `127.0.0.1:5434` (loopback only, like prod_local).
+  demo_trap uses `HOST_META_DATABASE_URL` if set (environment or .env), else
+  META_DATABASE_URL with `copilot_meta:5432` swapped for `127.0.0.1:5434`. The app container
+  keeps `copilot_meta:5432`; `copilot.config` is unchanged.
+- **Not changed:** demo_memory.py (HTTP plus `docker compose exec`) and run_attacks (in-memory
+  lesson store, throwaway production) never open copilot_meta from the host.
